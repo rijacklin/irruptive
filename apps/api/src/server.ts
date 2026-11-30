@@ -84,11 +84,13 @@ const aiAnalysisService = new AIAnalysisService(
 
 /** construct react web app and pass in app dependencies */
 const app = createApp({
-  workOrderService,
-  commentService,
-  userService,
-  workOrderActivityService,
-  aiAnalysisService,
+  services: {
+    workOrders: workOrderService,
+    comments: commentService,
+    users: userService,
+    workOrderActivity: workOrderActivityService,
+    aiAnalyses: aiAnalysisService,
+  },
   authHandler: toNodeHandler(auth),
   resolveSession: (headers) => auth.api.getSession({ headers }),
   webOrigin: environment.WEB_ORIGIN,

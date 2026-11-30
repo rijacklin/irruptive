@@ -72,7 +72,7 @@ describe("WorkOrderActivityService", () => {
     vi.mocked(workOrders.findById).mockResolvedValue(null);
 
     await expect(service.list(actor, workOrderId)).rejects.toMatchObject({
-      code: "WORK_ORDER_NOT_FOUND",
+      appCode: "WORK_ORDER_NOT_FOUND",
     });
     expect(comments.listByWorkOrderId).not.toHaveBeenCalled();
     expect(events.listByWorkOrderId).not.toHaveBeenCalled();
@@ -86,7 +86,10 @@ describe("WorkOrderActivityService", () => {
         { id: "11111111-1111-4111-8111-111111111111", role: "requester" },
         workOrderId,
       ),
-    ).rejects.toMatchObject({ code: "AUTHORIZATION_DENIED", status: 403 });
+    ).rejects.toMatchObject({
+      appCode: "AUTHORIZATION_DENIED",
+      code: "FORBIDDEN",
+    });
     expect(comments.listByWorkOrderId).not.toHaveBeenCalled();
     expect(events.listByWorkOrderId).not.toHaveBeenCalled();
   });

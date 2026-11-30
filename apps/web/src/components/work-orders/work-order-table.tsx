@@ -1,7 +1,7 @@
-import type { WorkOrderResponse } from "@irruptive/shared";
 import { Link } from "react-router-dom";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import type { RouterOutputs } from "@/lib/trpc";
 import {
   Table,
   TableBody,
@@ -17,7 +17,7 @@ import {
 } from "@/components/work-orders/work-order-badges";
 
 interface WorkOrderTableProps {
-  workOrders: WorkOrderResponse[];
+  workOrders: RouterOutputs["workOrder"]["list"]["items"];
   isLoading: boolean;
 }
 
@@ -87,7 +87,7 @@ export function WorkOrderTable({ workOrders, isLoading }: WorkOrderTableProps) {
                 <TableCell>{workOrder.category ?? "Uncategorized"}</TableCell>
                 <TableCell>{workOrder.assignedTo ?? "Unassigned"}</TableCell>
                 <TableCell>
-                  {dateFormatter.format(new Date(workOrder.createdAt))}
+                  {dateFormatter.format(workOrder.createdAt)}
                 </TableCell>
               </TableRow>
             ))

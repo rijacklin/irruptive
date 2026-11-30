@@ -1,24 +1,24 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { UpdateWorkOrderRequest } from "@irruptive/shared";
+import { useTRPC } from "@/lib/trpc";
 
-import { updateWorkOrder } from "@/api/work-order";
-import { workOrderActivityQueryKey } from "@/hooks/use-work-order-activity";
-
-export function useUpdateWorkOrder(id: string) {
+export function useUpdateWorkOrder() {
+  const trpc = useTRPC();
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: (input: UpdateWorkOrderRequest) => updateWorkOrder(id, input),
-    onSuccess: async (response) => {
-      queryClient.setQueryData(["work-orders", "detail", id], response);
-
-      await queryClient.invalidateQueries({
-        queryKey: ["work-orders", "list"],
-      });
-
-      await queryClient.invalidateQueries({
-        queryKey: workOrderActivityQueryKey(id),
-      });
-    },
-  });
+  return useMutation(
+    trpc.workOrder.update.mutationOptions({
+      onSuccess: async (workOrder) => {
+        queryClient.setQueryData(
+          trpc.workOrder.byId.queryKey({ id: workOrder.id }),
+          workOrder,
+        );
+        await queryClient.invalidateQueries(trpc.workOrder.list.pathFilter());
+        await queryClient.invalidateQueries(
+          trpc.workOrderActivity.list.queryFilter({
+            workOrderId: workOrder.id,
+          }),
+        );
+      },
+    }),
+  );
 }

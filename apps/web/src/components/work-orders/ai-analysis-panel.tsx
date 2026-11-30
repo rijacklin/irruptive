@@ -16,10 +16,10 @@ interface AIAnalysisPanelProps {
 
 export function AIAnalysisPanel({ workOrderId, role }: AIAnalysisPanelProps) {
   const analysisQuery = useAIAnalysis(workOrderId);
-  const createAnalysis = useCreateAIAnalysis(workOrderId);
+  const createAnalysis = useCreateAIAnalysis();
   const canRequest =
     role === "supervisor" || role === "admin" || role === "technician";
-  const analysis = analysisQuery.data?.data;
+  const analysis = analysisQuery.data;
 
   return (
     <section
@@ -44,7 +44,7 @@ export function AIAnalysisPanel({ workOrderId, role }: AIAnalysisPanelProps) {
           <Button
             type="button"
             size="sm"
-            onClick={() => createAnalysis.mutate()}
+            onClick={() => createAnalysis.mutate({ workOrderId })}
             disabled={createAnalysis.isPending}
           >
             {createAnalysis.isPending
@@ -124,7 +124,7 @@ export function AIAnalysisPanel({ workOrderId, role }: AIAnalysisPanelProps) {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Generated {dateFormatter.format(new Date(analysis.createdAt))} by{" "}
+            Generated {dateFormatter.format(analysis.createdAt)} by{" "}
             {analysis.provider} / {analysis.model} ({analysis.promptVersion})
           </p>
         </div>

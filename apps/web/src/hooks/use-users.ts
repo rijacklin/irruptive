@@ -1,11 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import type { UserRole } from "@irruptive/shared";
-import { listUsers } from "@/api/user";
+import { useTRPC } from "@/lib/trpc";
 
 export function useUsers(role: UserRole, enabled = true) {
-  return useQuery({
-    queryKey: ["users", { role }],
-    queryFn: ({ signal }) => listUsers(role, signal),
-    enabled,
-  });
+  const trpc = useTRPC();
+
+  return useQuery(trpc.user.list.queryOptions({ role }, { enabled }));
 }

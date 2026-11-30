@@ -102,7 +102,7 @@ describe("AIAnalysisService", () => {
     await expect(
       service.generate(requester, workOrder.id),
     ).rejects.toMatchObject({
-      code: "AUTHORIZATION_DENIED",
+      appCode: "AUTHORIZATION_DENIED",
     });
     expect(provider.analyzeWorkOrder).not.toHaveBeenCalled();
   });
@@ -117,7 +117,7 @@ describe("AIAnalysisService", () => {
     await expect(
       service.getLatest(otherRequester, workOrder.id),
     ).rejects.toMatchObject({
-      code: "AUTHORIZATION_DENIED",
+      appCode: "AUTHORIZATION_DENIED",
     });
     expect(analyses.findLatestByWorkOrderId).not.toHaveBeenCalled();
   });
@@ -131,12 +131,12 @@ describe("AIAnalysisService", () => {
     await expect(
       service.generate(supervisor, workOrder.id),
     ).rejects.toMatchObject({
-      code: "AI_PROVIDER_TIMEOUT",
+      appCode: "AI_PROVIDER_TIMEOUT",
     });
     await expect(
       service.generate(supervisor, workOrder.id),
     ).rejects.toMatchObject({
-      code: "AI_PROVIDER_INVALID_OUTPUT",
+      appCode: "AI_PROVIDER_INVALID_OUTPUT",
     });
     expect(analyses.create).not.toHaveBeenCalled();
   });
@@ -148,7 +148,7 @@ describe("AIAnalysisService", () => {
     await expect(
       service.generate(supervisor, workOrder.id),
     ).rejects.toMatchObject({
-      code: "WORK_ORDER_NOT_FOUND",
+      appCode: "WORK_ORDER_NOT_FOUND",
     });
     expect(provider.analyzeWorkOrder).not.toHaveBeenCalled();
   });
@@ -159,8 +159,8 @@ describe("AIAnalysisService", () => {
     await expect(
       service.generate(supervisor, workOrder.id),
     ).rejects.toMatchObject({
-      code: "AI_PROVIDER_UNAVAILABLE",
-      status: 503,
+      appCode: "AI_PROVIDER_UNAVAILABLE",
+      code: "SERVICE_UNAVAILABLE",
     });
   });
 });

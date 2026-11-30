@@ -9,11 +9,17 @@ import {
   it,
   vi,
 } from "vitest";
-import type { WorkOrderResponse } from "@irruptive/shared";
+import { createIntegrationTestApp } from "../../test/create-integration-test-app.js";
+import { trpcMutation, trpcQuery } from "../../test/trpc-http.js";
+import type { RouterOutputs } from "../router.js";
 
-import { createIntegrationTestApp } from "../test/create-integration-test-app.js";
+type WorkOrderOutput = RouterOutputs["workOrder"]["byId"];
 
 let testApp: Awaited<ReturnType<typeof createIntegrationTestApp>>;
+
+function client() {
+  return request(testApp.app);
+}
 
 beforeAll(async () => {
   testApp = await createIntegrationTestApp();
@@ -71,32 +77,37 @@ async function createTechnician(): Promise<string> {
 async function createWorkOrder(
   createdBy: string,
   title: string,
-): Promise<WorkOrderResponse> {
+): Promise<WorkOrderOutput> {
   testApp.setActor({ id: createdBy, role: "requester" });
-  const response = await request(testApp.app)
-    .post("/api/work-orders")
-    .send({
+  const result = await trpcMutation<WorkOrderOutput>(
+    client(),
+    "workOrder.create",
+    {
       title,
       description: `${title} requires investigation by a technician.`,
-    });
+    },
+  );
 
-  expect(response.status).toBe(201);
-  return response.body.data as WorkOrderResponse;
+  expect(result.status).toBe(200);
+  return result.data!;
 }
 
 describe("work-order API integration", () => {
   it("creates and retrieves a persisted work order", async () => {
     const createdBy = await createUser();
 
-    const createResponse = await request(testApp.app)
-      .post("/api/work-orders")
-      .send({
+    const createResult = await trpcMutation<WorkOrderOutput>(
+      client(),
+      "workOrder.create",
+      {
         title: "Conveyor intermittently stopping",
         description: "Operator reports grinding before shutdown.",
-      });
+      },
+    );
 
-    expect(createResponse.status).toBe(201);
-    expect(createResponse.body.data).toMatchObject({
+    expect(createResult.status).toBe(200);
+    expect(createResult.data).toMatchObject({
+      id: expect.any(String),
       title: "Conveyor intermittently stopping",
       description: "Operator reports grinding before shutdown.",
       status: "open",
@@ -104,18 +115,17 @@ describe("work-order API integration", () => {
       category: null,
       createdBy,
       assignedTo: null,
+      createdAt: expect.any(Date),
+      updatedAt: expect.any(Date),
     });
-    expect(createResponse.body.data.id).toEqual(expect.any(String));
-    expect(createResponse.body.data.createdAt).toEqual(expect.any(String));
-    expect(createResponse.body.data.updatedAt).toEqual(expect.any(String));
 
-    const workOrderId = createResponse.body.data.id as string;
-    const getResponse = await request(testApp.app).get(
-      `/api/work-orders/${workOrderId}`,
-    );
+    const workOrderId = createResult.data!.id;
+    const getResult = await trpcQuery(client(), "workOrder.byId", {
+      id: workOrderId,
+    });
 
-    expect(getResponse.status).toBe(200);
-    expect(getResponse.body).toEqual(createResponse.body);
+    expect(getResult.status).toBe(200);
+    expect(getResult.data).toEqual(createResult.data);
 
     const persisted = await testApp.pool.query<{ id: string }>(
       "SELECT id FROM work_orders WHERE id = $1",
@@ -152,23 +162,27 @@ describe("work-order API integration", () => {
     const first = await createWorkOrder(createdBy, "Inspect conveyor guard");
     const second = await createWorkOrder(createdBy, "Check motor current");
 
-    const firstPage = await request(testApp.app).get(
-      "/api/work-orders?limit=1&offset=0",
+    const firstPage = await trpcQuery<RouterOutputs["workOrder"]["list"]>(
+      client(),
+      "workOrder.list",
+      { limit: 1, offset: 0 },
     );
-    const secondPage = await request(testApp.app).get(
-      "/api/work-orders?limit=1&offset=1",
+    const secondPage = await trpcQuery<RouterOutputs["workOrder"]["list"]>(
+      client(),
+      "workOrder.list",
+      { limit: 1, offset: 1 },
     );
 
     expect(firstPage.status).toBe(200);
-    expect(firstPage.body.pagination).toEqual({ limit: 1, offset: 0 });
-    expect(firstPage.body.data).toHaveLength(1);
+    expect(firstPage.data?.pagination).toEqual({ limit: 1, offset: 0 });
+    expect(firstPage.data?.items).toHaveLength(1);
     expect(secondPage.status).toBe(200);
-    expect(secondPage.body.pagination).toEqual({ limit: 1, offset: 1 });
-    expect(secondPage.body.data).toHaveLength(1);
+    expect(secondPage.data?.pagination).toEqual({ limit: 1, offset: 1 });
+    expect(secondPage.data?.items).toHaveLength(1);
 
     const returnedIds = [
-      firstPage.body.data[0].id as string,
-      secondPage.body.data[0].id as string,
+      firstPage.data?.items[0]?.id,
+      secondPage.data?.items[0]?.id,
     ];
 
     expect(new Set(returnedIds)).toEqual(new Set([first.id, second.id]));
@@ -184,17 +198,19 @@ describe("work-order API integration", () => {
     );
 
     testApp.setActor({ id: firstRequester, role: "requester" });
-    const listResponse = await request(testApp.app).get("/api/work-orders");
-    const getResponse = await request(testApp.app).get(
-      `/api/work-orders/${second.id}`,
+    const listResult = await trpcQuery<RouterOutputs["workOrder"]["list"]>(
+      client(),
+      "workOrder.list",
+      {},
     );
+    const getResult = await trpcQuery(client(), "workOrder.byId", {
+      id: second.id,
+    });
 
-    expect(listResponse.status).toBe(200);
-    expect(
-      listResponse.body.data.map((item: { id: string }) => item.id),
-    ).toEqual([first.id]);
-    expect(getResponse.status).toBe(403);
-    expect(getResponse.body.error.code).toBe("AUTHORIZATION_DENIED");
+    expect(listResult.status).toBe(200);
+    expect(listResult.data?.items.map((item) => item.id)).toEqual([first.id]);
+    expect(getResult.status).toBe(403);
+    expect(getResult.error?.data.appCode).toBe("AUTHORIZATION_DENIED");
   });
 
   it("updates persisted status and priority", async () => {
@@ -206,12 +222,14 @@ describe("work-order API integration", () => {
 
     testApp.setActor({ id: randomUUID(), role: "supervisor" });
 
-    const response = await request(testApp.app)
-      .patch(`/api/work-orders/${workOrder.id}`)
-      .send({ status: "in_progress", priority: "critical" });
+    const result = await trpcMutation(client(), "workOrder.update", {
+      id: workOrder.id,
+      status: "in_progress",
+      priority: "critical",
+    });
 
-    expect(response.status).toBe(200);
-    expect(response.body.data).toMatchObject({
+    expect(result.status).toBe(200);
+    expect(result.data).toMatchObject({
       id: workOrder.id,
       status: "in_progress",
       priority: "critical",
@@ -262,22 +280,26 @@ describe("work-order API integration", () => {
     const workOrder = await createWorkOrder(createdBy, "Inspect assigned pump");
 
     testApp.setActor({ id: randomUUID(), role: "supervisor" });
-    await request(testApp.app)
-      .patch(`/api/work-orders/${workOrder.id}`)
-      .send({ assignedTo: technicianId });
+    await trpcMutation(client(), "workOrder.update", {
+      id: workOrder.id,
+      assignedTo: technicianId,
+    });
 
     testApp.setActor({ id: technicianId, role: "technician" });
-    const statusResponse = await request(testApp.app)
-      .patch(`/api/work-orders/${workOrder.id}`)
-      .send({ status: "in_progress" });
-    const priorityResponse = await request(testApp.app)
-      .patch(`/api/work-orders/${workOrder.id}`)
-      .send({ priority: "critical" });
+    const statusResult = await trpcMutation<WorkOrderOutput>(
+      client(),
+      "workOrder.update",
+      { id: workOrder.id, status: "in_progress" },
+    );
+    const priorityResult = await trpcMutation(client(), "workOrder.update", {
+      id: workOrder.id,
+      priority: "critical",
+    });
 
-    expect(statusResponse.status).toBe(200);
-    expect(statusResponse.body.data.status).toBe("in_progress");
-    expect(priorityResponse.status).toBe(403);
-    expect(priorityResponse.body.error.code).toBe("AUTHORIZATION_DENIED");
+    expect(statusResult.status).toBe(200);
+    expect(statusResult.data?.status).toBe("in_progress");
+    expect(priorityResult.status).toBe(403);
+    expect(priorityResult.error?.data.appCode).toBe("AUTHORIZATION_DENIED");
   });
 
   it("lists technicians and assigns one to a work order", async () => {
@@ -287,24 +309,26 @@ describe("work-order API integration", () => {
 
     testApp.setActor({ id: randomUUID(), role: "supervisor" });
 
-    const usersResponse = await request(testApp.app).get(
-      "/api/users?role=technician",
-    );
+    const usersResult = await trpcQuery(client(), "user.list", {
+      role: "technician",
+    });
 
-    expect(usersResponse.status).toBe(200);
-    expect(usersResponse.body.data).toEqual([
+    expect(usersResult.status).toBe(200);
+    expect(usersResult.data).toEqual([
       expect.objectContaining({
         id: technicianId,
         role: "technician",
       }),
     ]);
 
-    const assignmentResponse = await request(testApp.app)
-      .patch(`/api/work-orders/${workOrder.id}`)
-      .send({ assignedTo: technicianId });
+    const assignmentResult = await trpcMutation<WorkOrderOutput>(
+      client(),
+      "workOrder.update",
+      { id: workOrder.id, assignedTo: technicianId },
+    );
 
-    expect(assignmentResponse.status).toBe(200);
-    expect(assignmentResponse.body.data.assignedTo).toBe(technicianId);
+    expect(assignmentResult.status).toBe(200);
+    expect(assignmentResult.data?.assignedTo).toBe(technicianId);
 
     const persisted = await testApp.pool.query<{ assigned_to: string }>(
       "SELECT assigned_to FROM work_orders WHERE id = $1",
@@ -319,12 +343,13 @@ describe("work-order API integration", () => {
 
     testApp.setActor({ id: randomUUID(), role: "supervisor" });
 
-    const response = await request(testApp.app)
-      .patch(`/api/work-orders/${workOrder.id}`)
-      .send({ assignedTo: createdBy });
+    const result = await trpcMutation(client(), "workOrder.update", {
+      id: workOrder.id,
+      assignedTo: createdBy,
+    });
 
-    expect(response.status).toBe(422);
-    expect(response.body.error.code).toBe("ASSIGNEE_NOT_ELIGIBLE");
+    expect(result.status).toBe(422);
+    expect(result.error?.data.appCode).toBe("ASSIGNEE_NOT_ELIGIBLE");
   });
 
   it("deletes a persisted work order", async () => {
@@ -336,18 +361,18 @@ describe("work-order API integration", () => {
 
     testApp.setActor({ id: randomUUID(), role: "admin" });
 
-    const deleteResponse = await request(testApp.app).delete(
-      `/api/work-orders/${workOrder.id}`,
-    );
+    const deleteResult = await trpcMutation(client(), "workOrder.delete", {
+      id: workOrder.id,
+    });
 
-    expect(deleteResponse.status).toBe(204);
-    expect(deleteResponse.text).toBe("");
+    expect(deleteResult.status).toBe(200);
+    expect(deleteResult.data).toBeUndefined();
 
-    const getResponse = await request(testApp.app).get(
-      `/api/work-orders/${workOrder.id}`,
-    );
-    expect(getResponse.status).toBe(404);
-    expect(getResponse.body.error.code).toBe("WORK_ORDER_NOT_FOUND");
+    const getResult = await trpcQuery(client(), "workOrder.byId", {
+      id: workOrder.id,
+    });
+    expect(getResult.status).toBe(404);
+    expect(getResult.error?.data.appCode).toBe("WORK_ORDER_NOT_FOUND");
 
     const persisted = await testApp.pool.query<{ id: string }>(
       "SELECT id FROM work_orders WHERE id = $1",
@@ -358,19 +383,15 @@ describe("work-order API integration", () => {
 
   it("rejects invalid input without persisting a work order", async () => {
     testApp.setActor({ id: randomUUID(), role: "requester" });
-    const response = await request(testApp.app).post("/api/work-orders").send({
+    const result = await trpcMutation(client(), "workOrder.create", {
       title: "x",
       description: "This description is otherwise sufficiently detailed.",
     });
 
-    expect(response.status).toBe(400);
-    expect(response.body.error.code).toBe("VALIDATION_ERROR");
-    expect(response.body.error.details).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: "title",
-        }),
-      ]),
+    expect(result.status).toBe(400);
+    expect(result.error?.data.appCode).toBe("VALIDATION_ERROR");
+    expect(result.error?.data.validationIssues).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: "title" })]),
     );
 
     const persisted = await testApp.pool.query<{ count: string }>(
@@ -385,17 +406,21 @@ describe("work-order API integration", () => {
       .mockImplementation(() => undefined);
 
     testApp.setActor({ id: randomUUID(), role: "requester" });
-    const response = await request(testApp.app).post("/api/work-orders").send({
-      title: "Inspect unregistered equipment",
-      description: "The authenticated user no longer exists in the database.",
-    });
+    const response = await client()
+      .post("/api/trpc/workOrder.create")
+      .set("Content-Type", "application/json")
+      .send({
+        json: {
+          title: "Inspect unregistered equipment",
+          description:
+            "The authenticated user no longer exists in the database.",
+        },
+      });
 
     expect(response.status).toBe(500);
-    expect(response.body).toEqual({
-      error: {
-        code: "INTERNAL_SERVER_ERROR",
-        message: "An unexpected error occurred.",
-      },
+    expect(response.body.error.json).toMatchObject({
+      message: "An unexpected error occurred.",
+      data: { appCode: "INTERNAL_SERVER_ERROR" },
     });
     expect(response.text).not.toContain("foreign key");
     expect(response.text).not.toContain("work_orders_created_by_fk");
@@ -414,19 +439,25 @@ describe("work-order API integration", () => {
       "Inspect conveyor drive bearing",
     );
 
-    const firstResponse = await request(testApp.app)
-      .post(`/api/work-orders/${workOrder.id}/comments`)
-      .send({
+    const firstResult = await trpcMutation<RouterOutputs["comment"]["create"]>(
+      client(),
+      "comment.create",
+      {
+        workOrderId: workOrder.id,
         body: "Bearing wear confirmed during inspection.",
-      });
-    const secondResponse = await request(testApp.app)
-      .post(`/api/work-orders/${workOrder.id}/comments`)
-      .send({
+      },
+    );
+    const secondResult = await trpcMutation<RouterOutputs["comment"]["create"]>(
+      client(),
+      "comment.create",
+      {
+        workOrderId: workOrder.id,
         body: "Replacement bearing has been ordered.",
-      });
+      },
+    );
 
-    expect(firstResponse.status).toBe(201);
-    expect(secondResponse.status).toBe(201);
+    expect(firstResult.status).toBe(200);
+    expect(secondResult.status).toBe(200);
 
     await testApp.pool.query(
       `
@@ -438,21 +469,21 @@ describe("work-order API integration", () => {
         WHERE id IN ($1, $2)
       `,
       [
-        firstResponse.body.data.id,
-        secondResponse.body.data.id,
+        firstResult.data?.id,
+        secondResult.data?.id,
         "2026-08-16T14:00:00.000Z",
         "2026-08-16T15:00:00.000Z",
       ],
     );
 
-    const listResponse = await request(testApp.app).get(
-      `/api/work-orders/${workOrder.id}/comments`,
+    const listResult = await trpcQuery<RouterOutputs["comment"]["list"]>(
+      client(),
+      "comment.list",
+      { workOrderId: workOrder.id },
     );
 
-    expect(listResponse.status).toBe(200);
-    expect(
-      listResponse.body.data.map((item: { body: string }) => item.body),
-    ).toEqual([
+    expect(listResult.status).toBe(200);
+    expect(listResult.data?.map((item) => item.body)).toEqual([
       "Bearing wear confirmed during inspection.",
       "Replacement bearing has been ordered.",
     ]);
@@ -463,12 +494,12 @@ describe("work-order API integration", () => {
     );
     expect(persisted.rows).toEqual([{ count: "2" }]);
 
-    const activityResponse = await request(testApp.app).get(
-      `/api/work-orders/${workOrder.id}/activity`,
-    );
+    const activityResult = await trpcQuery(client(), "workOrderActivity.list", {
+      workOrderId: workOrder.id,
+    });
 
-    expect(activityResponse.status).toBe(200);
-    expect(activityResponse.body.data).toEqual(
+    expect(activityResult.status).toBe(200);
+    expect(activityResult.data).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           kind: "event",
@@ -484,6 +515,6 @@ describe("work-order API integration", () => {
         }),
       ]),
     );
-    expect(activityResponse.body.data).toHaveLength(3);
+    expect(activityResult.data).toHaveLength(3);
   });
 });

@@ -1,24 +1,36 @@
-export class ApplicationError extends Error {
+import { TRPCError, type TRPC_ERROR_CODE_KEY } from "@trpc/server";
+
+/**
+ * Base class for expected application failures.
+ *
+ * Extending TRPCError lets tRPC derive the HTTP status from `code` without a
+ * translation layer, while `appCode` stays a stable identifier for clients.
+ */
+export class ApplicationError extends TRPCError {
   constructor(
-    public readonly status: number,
-    public readonly code: string,
+    code: TRPC_ERROR_CODE_KEY,
+    public readonly appCode: string,
     message: string,
   ) {
-    super(message);
+    super({ code, message });
     this.name = "ApplicationError";
   }
 }
 
 export class AuthenticationRequiredError extends ApplicationError {
   constructor() {
-    super(401, "AUTHENTICATION_REQUIRED", "Authentication is required.");
+    super(
+      "UNAUTHORIZED",
+      "AUTHENTICATION_REQUIRED",
+      "Authentication is required.",
+    );
   }
 }
 
 export class AuthorizationDeniedError extends ApplicationError {
   constructor() {
     super(
-      403,
+      "FORBIDDEN",
       "AUTHORIZATION_DENIED",
       "You do not have permission to perform this operation.",
     );
@@ -27,14 +39,18 @@ export class AuthorizationDeniedError extends ApplicationError {
 
 export class WorkOrderNotFoundError extends ApplicationError {
   constructor(id: string) {
-    super(404, "WORK_ORDER_NOT_FOUND", `Work order ${id} does not exist.`);
+    super(
+      "NOT_FOUND",
+      "WORK_ORDER_NOT_FOUND",
+      `Work order ${id} does not exist.`,
+    );
   }
 }
 
 export class AssigneeNotEligibleError extends ApplicationError {
   constructor(id: string) {
     super(
-      422,
+      "UNPROCESSABLE_CONTENT",
       "ASSIGNEE_NOT_ELIGIBLE",
       `User ${id} is not eligible for work-order assignment.`,
     );
@@ -44,7 +60,7 @@ export class AssigneeNotEligibleError extends ApplicationError {
 export class AIProviderUnavailableError extends ApplicationError {
   constructor() {
     super(
-      503,
+      "SERVICE_UNAVAILABLE",
       "AI_PROVIDER_UNAVAILABLE",
       "AI analysis is not configured or is currently unavailable.",
     );
@@ -53,14 +69,18 @@ export class AIProviderUnavailableError extends ApplicationError {
 
 export class AIProviderTimeoutError extends ApplicationError {
   constructor() {
-    super(504, "AI_PROVIDER_TIMEOUT", "The AI provider request timed out.");
+    super(
+      "GATEWAY_TIMEOUT",
+      "AI_PROVIDER_TIMEOUT",
+      "The AI provider request timed out.",
+    );
   }
 }
 
 export class AIProviderRateLimitError extends ApplicationError {
   constructor() {
     super(
-      429,
+      "TOO_MANY_REQUESTS",
       "AI_PROVIDER_RATE_LIMITED",
       "The AI provider rate limit was exceeded.",
     );
@@ -70,7 +90,7 @@ export class AIProviderRateLimitError extends ApplicationError {
 export class AIProviderOutputError extends ApplicationError {
   constructor() {
     super(
-      502,
+      "BAD_GATEWAY",
       "AI_PROVIDER_INVALID_OUTPUT",
       "The AI provider returned invalid output.",
     );
@@ -79,6 +99,10 @@ export class AIProviderOutputError extends ApplicationError {
 
 export class AIProviderUpstreamError extends ApplicationError {
   constructor() {
-    super(502, "AI_PROVIDER_FAILURE", "The AI provider request failed.");
+    super(
+      "BAD_GATEWAY",
+      "AI_PROVIDER_FAILURE",
+      "The AI provider request failed.",
+    );
   }
 }

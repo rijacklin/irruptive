@@ -50,7 +50,7 @@ export function WorkOrderUpdateForm({
   assignedTo: savedAssignedTo,
   mode,
 }: WorkOrderUpdateFormProps) {
-  const updateWorkOrderMutation = useUpdateWorkOrder(id);
+  const updateWorkOrderMutation = useUpdateWorkOrder();
   const canManage = mode === "manage";
   const techniciansQuery = useUsers("technician", canManage);
   const [status, setStatus] = useState(savedStatus);
@@ -76,6 +76,7 @@ export function WorkOrderUpdateForm({
     }
 
     updateWorkOrderMutation.mutate({
+      id,
       ...(status !== savedStatus ? { status } : {}),
       ...(canManage && priority !== savedPriority ? { priority } : {}),
       ...(canManage && assignedTo !== savedAssignedTo ? { assignedTo } : {}),
@@ -174,14 +175,14 @@ export function WorkOrderUpdateForm({
                   <SelectValue>
                     {assignedTo === null
                       ? "Unassigned"
-                      : (techniciansQuery.data?.data.find(
+                      : (techniciansQuery.data?.find(
                           (technician) => technician.id === assignedTo,
                         )?.name ?? "Assigned user")}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent align="start">
                   <SelectItem value={unassignedValue}>Unassigned</SelectItem>
-                  {techniciansQuery.data?.data.map((technician) => (
+                  {techniciansQuery.data?.map((technician) => (
                     <SelectItem key={technician.id} value={technician.id}>
                       {technician.name}
                     </SelectItem>

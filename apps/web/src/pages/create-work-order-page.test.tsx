@@ -1,39 +1,29 @@
 import "@testing-library/jest-dom/vitest";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CreateWorkOrderResponse } from "@irruptive/shared";
 
-import { createWorkOrder } from "@/api/work-order";
+import type { RouterOutputs } from "@/lib/trpc";
+import { createTrpcTestProviders } from "@/test/trpc";
 import { CreateWorkOrderPage } from "./create-work-order-page";
 
-vi.mock("@/api/work-order", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/api/work-order")>();
-
-  return {
-    ...actual,
-    createWorkOrder: vi.fn(),
-  };
-});
-
 const createdBy = "234173b3-13a5-43c8-baf7-bf06640cf7fd";
-const response: CreateWorkOrderResponse = {
-  data: {
-    id: "6efd02fb-37ae-4685-b0c8-d7408afbf3b3",
-    title: "Conveyor intermittently stopping",
-    description: "Operator reports grinding before shutdown.",
-    status: "open",
-    priority: "high",
-    category: "Mechanical",
-    createdBy,
-    assignedTo: null,
-    createdAt: "2026-08-15T12:00:00.000Z",
-    updatedAt: "2026-08-15T12:00:00.000Z",
-  },
+const createdWorkOrder: RouterOutputs["workOrder"]["create"] = {
+  id: "6efd02fb-37ae-4685-b0c8-d7408afbf3b3",
+  title: "Conveyor intermittently stopping",
+  description: "Operator reports grinding before shutdown.",
+  status: "open",
+  priority: "high",
+  category: "Mechanical",
+  createdBy,
+  assignedTo: null,
+  createdAt: new Date("2026-08-15T12:00:00.000Z"),
+  updatedAt: new Date("2026-08-15T12:00:00.000Z"),
 };
+
+const createWorkOrder = vi.fn();
 
 afterEach(() => {
   cleanup();
@@ -41,19 +31,12 @@ afterEach(() => {
 });
 
 function renderCreatePage() {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      mutations: {
-        retry: false,
-      },
-      queries: {
-        retry: false,
-      },
-    },
+  const { Providers } = createTrpcTestProviders({
+    "workOrder.create": createWorkOrder,
   });
 
   render(
-    <QueryClientProvider client={queryClient}>
+    <Providers>
       <MemoryRouter initialEntries={["/work-orders/new"]}>
         <Routes>
           <Route path="/work-orders/new" element={<CreateWorkOrderPage />} />
@@ -63,7 +46,7 @@ function renderCreatePage() {
           />
         </Routes>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </Providers>,
   );
 }
 
@@ -72,18 +55,18 @@ async function completeRequiredFields() {
 
   await user.type(
     screen.getByRole("textbox", { name: "Title" }),
-    response.data.title,
+    createdWorkOrder.title,
   );
   await user.type(
     screen.getByRole("textbox", { name: "Description" }),
-    response.data.description,
+    createdWorkOrder.description,
   );
   return user;
 }
 
 describe("CreateWorkOrderPage", () => {
   it("creates a work order and navigates to its details", async () => {
-    vi.mocked(createWorkOrder).mockResolvedValue(response);
+    createWorkOrder.mockResolvedValue(createdWorkOrder);
     renderCreatePage();
 
     const user = await completeRequiredFields();
@@ -102,15 +85,15 @@ describe("CreateWorkOrderPage", () => {
       await screen.findByRole("heading", { name: "Created work order" }),
     ).toBeInTheDocument();
     expect(createWorkOrder).toHaveBeenCalledWith({
-      title: response.data.title,
-      description: response.data.description,
+      title: createdWorkOrder.title,
+      description: createdWorkOrder.description,
       priority: "high",
       category: "Mechanical",
     });
   });
 
   it("displays an API failure without navigating away", async () => {
-    vi.mocked(createWorkOrder).mockRejectedValue(
+    createWorkOrder.mockRejectedValue(
       new Error("Unable to create work order (500)."),
     );
     renderCreatePage();

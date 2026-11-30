@@ -1,6 +1,22 @@
 import { z } from "zod";
 import { workOrderPriorities, workOrderStatuses } from "@irruptive/shared";
 
+export const workOrderIdSchema = z.uuid();
+
+/** Input for procedures that act on one work order. */
+export const workOrderIdInputSchema = z
+  .object({
+    id: workOrderIdSchema,
+  })
+  .strict();
+
+/** Input for procedures that act on a work order's child resources. */
+export const workOrderScopedInputSchema = z
+  .object({
+    workOrderId: workOrderIdSchema,
+  })
+  .strict();
+
 export const createWorkOrderSchema = z
   .object({
     title: z.string().trim().min(3).max(200),
@@ -10,33 +26,26 @@ export const createWorkOrderSchema = z
   })
   .strict();
 
-export type CreateWorkOrderRequest = z.infer<typeof createWorkOrderSchema>;
-
-export const workOrderIdParamsSchema = z.object({
-  id: z.uuid(),
-});
-
-export type WorkOrderIdParams = z.infer<typeof workOrderIdParamsSchema>;
-
-export const listWorkOrdersQuerySchema = z
+export const listWorkOrdersSchema = z
   .object({
-    limit: z.coerce.number().int().min(1).max(100).default(20),
-    offset: z.coerce.number().int().min(0).default(0),
+    limit: z.number().int().min(1).max(100).default(20),
+    offset: z.number().int().min(0).default(0),
   })
   .strict();
 
-export type ListWorkOrdersRequest = z.infer<typeof listWorkOrdersQuerySchema>;
-
 export const updateWorkOrderSchema = z
   .object({
+    id: workOrderIdSchema,
     status: z.enum(workOrderStatuses).optional(),
     priority: z.enum(workOrderPriorities).optional(),
     category: z.string().trim().min(1).nullable().optional(),
     assignedTo: z.uuid().nullable().optional(),
   })
   .strict()
-  .refine((value) => Object.keys(value).length > 0, {
-    message: "At least one field must be supplied.",
-  });
-
-export type UpdateWorkOrderRequest = z.infer<typeof updateWorkOrderSchema>;
+  .refine(
+    (input) =>
+      Object.entries(input).some(
+        ([key, value]) => key !== "id" && value !== undefined,
+      ),
+    { message: "At least one field must be supplied." },
+  );

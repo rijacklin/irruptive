@@ -20,6 +20,8 @@ import {
   type AIAnalysisStore,
 } from "../services/ai-analysis-service.js";
 import { FakeAIProvider } from "../ai/fake-ai-provider.js";
+import type { AppServices } from "../trpc/context.js";
+import { createCaller } from "../trpc/router.js";
 
 const defaultActor: AuthorizationActor = {
   id: "234173b3-13a5-43c8-baf7-bf06640cf7fd",
@@ -54,20 +56,24 @@ export function createTestApp(actor: AuthorizationActor | null = defaultActor) {
     findLatestByWorkOrderId: vi.fn(),
   };
 
-  const app = createApp({
-    workOrderService: new WorkOrderService(store, userStore),
-    commentService: new CommentService(commentStore, store),
-    userService: new UserService(userStore),
-    workOrderActivityService: new WorkOrderActivityService(
+  const services: AppServices = {
+    workOrders: new WorkOrderService(store, userStore),
+    comments: new CommentService(commentStore, store),
+    users: new UserService(userStore),
+    workOrderActivity: new WorkOrderActivityService(
       store,
       commentStore,
       eventStore,
     ),
-    aiAnalysisService: new AIAnalysisService(
+    aiAnalyses: new AIAnalysisService(
       store,
       analysisStore,
       new FakeAIProvider(),
     ),
+  };
+
+  const app = createApp({
+    services,
     authHandler: (_request, response) => {
       response.status(404).end();
     },
@@ -78,6 +84,8 @@ export function createTestApp(actor: AuthorizationActor | null = defaultActor) {
 
   return {
     app,
+    /** Calls procedures directly, bypassing HTTP and error formatting. */
+    caller: createCaller({ actor, services }),
     store,
     commentStore,
     userStore,

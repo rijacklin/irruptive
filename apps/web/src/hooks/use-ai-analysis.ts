@@ -1,46 +1,38 @@
-import { retryQuery } from "./query-retry";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createAIAnalysis, getAIAnalysis } from "@/api/ai-analysis";
-
-/**
- * Ensures a unique key is used for caching records that associate AI analyses with work orders.
- *
- * @param workOrderId - ID of associated work order.
- * @returns
- */
-export const aiAnalysisQueryKey = (workOrderId: string) => [
-  "work-orders",
-  workOrderId,
-  "ai-analysis",
-];
+import { useTRPC } from "@/lib/trpc";
+import { retryQuery } from "./query-retry";
 
 /**
  * Queries the latest stored AI analysis for a work order.
  *
  * @param workOrderId - ID of associated work order.
- * @returns A useQuery result that will contain data of type 'GetAIAnalysisResponse'.
+ * @returns A query whose data is the latest analysis, or null when none exists.
  */
 export function useAIAnalysis(workOrderId: string) {
-  return useQuery({
-    queryKey: aiAnalysisQueryKey(workOrderId),
-    queryFn: ({ signal }) => getAIAnalysis(workOrderId, signal),
-    retry: retryQuery,
-  });
+  const trpc = useTRPC();
+
+  return useQuery(
+    trpc.aiAnalysis.latest.queryOptions({ workOrderId }, { retry: retryQuery }),
+  );
 }
 
 /**
- * Generates a mutation for the create AI analysis server operation and stores the result into the shared query cache on success.
+ * Requests a new AI analysis and stores the result as the latest analysis.
  *
- * @param workOrderId - ID of associated work order.
- * @returns A TanStack Query mutation for the create-analysis operation.
+ * @returns A TanStack Query mutation for the generate-analysis procedure.
  */
-export function useCreateAIAnalysis(workOrderId: string) {
+export function useCreateAIAnalysis() {
+  const trpc = useTRPC();
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: () => createAIAnalysis(workOrderId),
-    onSuccess: (analysis) => {
-      queryClient.setQueryData(aiAnalysisQueryKey(workOrderId), analysis);
-    },
-  });
+  return useMutation(
+    trpc.aiAnalysis.generate.mutationOptions({
+      onSuccess: (analysis, { workOrderId }) => {
+        queryClient.setQueryData(
+          trpc.aiAnalysis.latest.queryKey({ workOrderId }),
+          analysis,
+        );
+      },
+    }),
+  );
 }

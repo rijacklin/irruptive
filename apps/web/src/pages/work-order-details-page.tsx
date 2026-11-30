@@ -20,7 +20,7 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
 export function WorkOrderDetailsPage() {
   const { id = "" } = useParams();
   const workOrderQuery = useWorkOrder(id);
-  const workOrder = workOrderQuery.data?.data;
+  const workOrder = workOrderQuery.data;
   const session = authClient.useSession();
 
   if (workOrderQuery.isPending) {
@@ -161,13 +161,13 @@ export function WorkOrderDetailsPage() {
           <div>
             <dt className="text-muted-foreground">Created</dt>
             <dd className="mt-1 font-medium">
-              {dateFormatter.format(new Date(workOrder.createdAt))}
+              {dateFormatter.format(workOrder.createdAt)}
             </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Last updated</dt>
             <dd className="mt-1 font-medium">
-              {dateFormatter.format(new Date(workOrder.updatedAt))}
+              {dateFormatter.format(workOrder.updatedAt)}
             </dd>
           </div>
           <div>

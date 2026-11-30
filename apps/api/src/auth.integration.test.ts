@@ -1,6 +1,8 @@
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createIntegrationTestApp } from "../test/create-integration-test-app.js";
+import type { RouterOutputs } from "./trpc/router.js";
+import { createIntegrationTestApp } from "./test/create-integration-test-app.js";
+import { trpcMutation, trpcQuery } from "./test/trpc-http.js";
 
 let testApp: Awaited<ReturnType<typeof createIntegrationTestApp>>;
 let signupDisabledApp: Awaited<ReturnType<typeof createIntegrationTestApp>>;
@@ -68,12 +70,14 @@ describe("Better Auth integration", () => {
   });
 
   it("protects application APIs with the Better Auth session", async () => {
-    const anonymousResponse = await request(testApp.app).get(
-      "/api/work-orders",
+    const anonymousResult = await trpcQuery(
+      request(testApp.app),
+      "workOrder.list",
+      {},
     );
 
-    expect(anonymousResponse.status).toBe(401);
-    expect(anonymousResponse.body.error.code).toBe("AUTHENTICATION_REQUIRED");
+    expect(anonymousResult.status).toBe(401);
+    expect(anonymousResult.error?.data.appCode).toBe("AUTHENTICATION_REQUIRED");
 
     const agent = request.agent(testApp.app);
     await agent.post("/api/auth/sign-up/email").send({
@@ -82,19 +86,20 @@ describe("Better Auth integration", () => {
       password: "correct-horse-battery-staple",
     });
 
-    const createResponse = await agent.post("/api/work-orders").send({
+    const createResult = await trpcMutation<
+      RouterOutputs["workOrder"]["create"]
+    >(agent, "workOrder.create", {
       title: "Inspect authenticated conveyor",
       description: "The signed-in requester observed intermittent vibration.",
     });
 
-    expect(createResponse.status).toBe(201);
-    expect(createResponse.body.data.createdBy).toEqual(expect.any(String));
+    expect(createResult.status).toBe(200);
 
     const user = await testApp.pool.query<{ id: string }>(
       "SELECT id FROM users WHERE email = $1",
       ["api-requester@example.com"],
     );
-    expect(createResponse.body.data.createdBy).toBe(user.rows[0]?.id);
+    expect(createResult.data?.createdBy).toBe(user.rows[0]?.id);
   });
 
   it("signs in with a password and revokes the session on sign out", async () => {

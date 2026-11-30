@@ -1,17 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { CreateWorkOrderRequest } from "@irruptive/shared";
-
-import { createWorkOrder } from "@/api/work-order";
+import { useTRPC } from "@/lib/trpc";
 
 export function useCreateWorkOrder() {
+  const trpc = useTRPC();
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: (input: CreateWorkOrderRequest) => createWorkOrder(input),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ["work-orders", "list"],
-      });
-    },
-  });
+  return useMutation(
+    trpc.workOrder.create.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries(trpc.workOrder.list.pathFilter());
+      },
+    }),
+  );
 }

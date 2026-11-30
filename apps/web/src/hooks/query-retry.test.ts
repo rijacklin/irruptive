@@ -1,16 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { ApiError } from "@/api/client";
+import { TRPCClientError } from "@trpc/client";
 import { retryQuery } from "./query-retry";
+
+function serverError(httpStatus: number) {
+  return TRPCClientError.from({
+    error: {
+      message: "Rejected",
+      code: -32600,
+      data: { code: "BAD_REQUEST", httpStatus },
+    },
+  });
+}
 
 describe("retryQuery", () => {
   it.each([400, 401, 403, 404, 422, 429, 499])(
     "does not retry HTTP %s",
     (status) => {
-      expect(retryQuery(0, new ApiError("Rejected", status))).toBe(false);
+      expect(retryQuery(0, serverError(status))).toBe(false);
     },
   );
 
-  it.each([new ApiError("Unavailable", 503), new TypeError("Failed to fetch")])(
+  it.each([serverError(503), new TypeError("Failed to fetch")])(
     "allows at most two retries for transient failures: %s",
     (error) => {
       expect(retryQuery(0, error)).toBe(true);

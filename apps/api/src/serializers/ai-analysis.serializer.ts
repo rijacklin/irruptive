@@ -1,5 +1,4 @@
 import type { AIAnalysis } from "@irruptive/database";
-import type { AIAnalysisResponse } from "@irruptive/shared";
 
 /**
  * Serializes a stored AI analysis record into its API response representation.
@@ -7,7 +6,7 @@ import type { AIAnalysisResponse } from "@irruptive/shared";
  * @param analysis - Database model to serialize.
  * @returns The API response DTO.
  */
-export function serializeAIAnalysis(analysis: AIAnalysis): AIAnalysisResponse {
+export function serializeAIAnalysis(analysis: AIAnalysis) {
   return {
     id: analysis.id,
     workOrderId: analysis.workOrderId,
@@ -18,6 +17,6 @@ export function serializeAIAnalysis(analysis: AIAnalysis): AIAnalysisResponse {
     suggestedPriority: analysis.suggestedPriority,
     suggestedCategory: analysis.suggestedCategory,
     suggestedActions: analysis.suggestedActions,
-    createdAt: analysis.createdAt.toISOString(),
+    createdAt: analysis.createdAt,
   };
 }

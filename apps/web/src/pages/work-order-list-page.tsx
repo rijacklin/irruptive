@@ -23,7 +23,7 @@ export function WorkOrderListPage() {
     offset,
   });
 
-  const workOrders = workOrdersQuery.data?.data ?? [];
+  const workOrders = workOrdersQuery.data?.items ?? [];
   const canGoBack = page > 1;
 
   // The API does not return a total count yet. A full page is the only
