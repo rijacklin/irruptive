@@ -1,7 +1,10 @@
 import { useEffect, useState, type SubmitEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
+  userIdSchema,
   workOrderPriorities,
-  workOrderStatuses,
+  type UserId,
+  type WorkOrderId,
   type WorkOrderPriority,
   type WorkOrderStatus,
 } from "@irruptive/shared";
@@ -15,7 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useUpdateWorkOrder } from "@/hooks/use-update-work-order";
-import { useUsers } from "@/hooks/use-users";
+import { useTRPC, type RouterOutputs } from "@/lib/trpc";
 
 const unassignedValue = "unassigned";
 
@@ -35,12 +38,24 @@ const priorityLabels: Record<WorkOrderPriority, string> = {
   critical: "Critical",
 };
 
+type WorkOrderPermissions = RouterOutputs["workOrder"]["byId"]["permissions"];
+
+/** Whether the user may change anything this form edits. */
+export function canEditWorkOrder(permissions: WorkOrderPermissions): boolean {
+  return (
+    permissions.allowedStatuses.length > 0 ||
+    permissions.canReprioritize ||
+    permissions.canAssign
+  );
+}
+
 interface WorkOrderUpdateFormProps {
-  id: string;
+  id: WorkOrderId;
   status: WorkOrderStatus;
   priority: WorkOrderPriority;
-  assignedTo: string | null;
-  mode: "manage" | "technician";
+  assignedTo: UserId | null;
+  /** Server-evaluated permissions; the form only renders allowed controls. */
+  permissions: WorkOrderPermissions;
 }
 
 export function WorkOrderUpdateForm({
@@ -48,11 +63,14 @@ export function WorkOrderUpdateForm({
   status: savedStatus,
   priority: savedPriority,
   assignedTo: savedAssignedTo,
-  mode,
+  permissions,
 }: WorkOrderUpdateFormProps) {
+  const trpc = useTRPC();
   const updateWorkOrderMutation = useUpdateWorkOrder();
-  const canManage = mode === "manage";
-  const techniciansQuery = useUsers("technician", canManage);
+  const { allowedStatuses, canReprioritize, canAssign } = permissions;
+  const techniciansQuery = useQuery(
+    trpc.user.list.queryOptions({ role: "technician" }, { enabled: canAssign }),
+  );
   const [status, setStatus] = useState(savedStatus);
   const [priority, setPriority] = useState(savedPriority);
   const [assignedTo, setAssignedTo] = useState(savedAssignedTo);
@@ -65,8 +83,8 @@ export function WorkOrderUpdateForm({
 
   const hasChanges =
     status !== savedStatus ||
-    (canManage && priority !== savedPriority) ||
-    (canManage && assignedTo !== savedAssignedTo);
+    (canReprioritize && priority !== savedPriority) ||
+    (canAssign && assignedTo !== savedAssignedTo);
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,8 +96,8 @@ export function WorkOrderUpdateForm({
     updateWorkOrderMutation.mutate({
       id,
       ...(status !== savedStatus ? { status } : {}),
-      ...(canManage && priority !== savedPriority ? { priority } : {}),
-      ...(canManage && assignedTo !== savedAssignedTo ? { assignedTo } : {}),
+      ...(canReprioritize && priority !== savedPriority ? { priority } : {}),
+      ...(canAssign && assignedTo !== savedAssignedTo ? { assignedTo } : {}),
     });
   }
 
@@ -100,7 +118,9 @@ export function WorkOrderUpdateForm({
   function handleAssigneeChange(value: string | null) {
     if (value !== null) {
       updateWorkOrderMutation.reset();
-      setAssignedTo(value === unassignedValue ? null : value);
+      setAssignedTo(
+        value === unassignedValue ? null : userIdSchema.parse(value),
+      );
     }
   }
 
@@ -116,15 +136,16 @@ export function WorkOrderUpdateForm({
             <label className="text-sm font-medium" htmlFor="work-order-status">
               Status
             </label>
-            <Select value={status} onValueChange={handleStatusChange}>
+            <Select
+              value={status}
+              onValueChange={handleStatusChange}
+              disabled={allowedStatuses.length === 0}
+            >
               <SelectTrigger id="work-order-status" className="w-full">
                 <SelectValue>{statusLabels[status]}</SelectValue>
               </SelectTrigger>
               <SelectContent align="start">
-                {(canManage
-                  ? workOrderStatuses
-                  : (["in_progress", "blocked", "resolved"] as const)
-                ).map((value) => (
+                {allowedStatuses.map((value) => (
                   <SelectItem key={value} value={value}>
                     {statusLabels[value]}
                   </SelectItem>
@@ -133,7 +154,7 @@ export function WorkOrderUpdateForm({
             </Select>
           </div>
 
-          {canManage ? (
+          {canReprioritize ? (
             <div className="flex flex-col gap-2">
               <label
                 className="text-sm font-medium"
@@ -156,7 +177,7 @@ export function WorkOrderUpdateForm({
             </div>
           ) : null}
 
-          {canManage ? (
+          {canAssign ? (
             <div className="flex flex-col gap-2">
               <label
                 className="text-sm font-medium"

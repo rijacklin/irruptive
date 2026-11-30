@@ -1,12 +1,10 @@
-import { Pool, type PoolConfig } from "pg";
-
-export function createDatabasePool(config: PoolConfig): Pool {
-  return new Pool(config);
-}
-
-export async function checkDatabaseConnection(pool: Pool): Promise<void> {
-  await pool.query("select 1");
-}
+export {
+  checkDatabaseConnection,
+  createDatabase,
+  createDatabasePool,
+  type Database,
+} from "./database.js";
+export type { DB } from "./generated/database.js";
 
 export { WorkOrderRepository } from "./repositories/work-order.repository.js";
 
@@ -15,6 +13,7 @@ export type {
   ListWorkOrdersInput,
   UpdateWorkOrderInput,
   WorkOrder,
+  WorkOrderPage,
 } from "./repositories/work-order.repository.js";
 
 export { CommentRepository } from "./repositories/comment.repository.js";

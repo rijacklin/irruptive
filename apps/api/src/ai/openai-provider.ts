@@ -73,7 +73,9 @@ export class OpenAIProvider implements AIProvider {
     input: AnalyzeWorkOrderInput,
   ): Promise<AIAnalysisResult> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, this.timeoutMs);
 
     try {
       const response = await this.fetch("https://api.openai.com/v1/responses", {

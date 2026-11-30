@@ -1,3 +1,4 @@
+import { testId } from "@/test/ids";
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, render, screen } from "@testing-library/react";
@@ -9,9 +10,9 @@ import type { RouterOutputs } from "@/lib/trpc";
 import { createTrpcTestProviders } from "@/test/trpc";
 import { CreateWorkOrderPage } from "./create-work-order-page";
 
-const createdBy = "234173b3-13a5-43c8-baf7-bf06640cf7fd";
+const createdBy = testId.user("234173b3-13a5-43c8-baf7-bf06640cf7fd");
 const createdWorkOrder: RouterOutputs["workOrder"]["create"] = {
-  id: "6efd02fb-37ae-4685-b0c8-d7408afbf3b3",
+  id: testId.workOrder("6efd02fb-37ae-4685-b0c8-d7408afbf3b3"),
   title: "Conveyor intermittently stopping",
   description: "Operator reports grinding before shutdown.",
   status: "open",

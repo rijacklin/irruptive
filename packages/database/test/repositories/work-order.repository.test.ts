@@ -3,6 +3,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { config } from "dotenv";
 import { Pool } from "pg";
 import {
+  userIdSchema,
+  workOrderIdSchema,
+  type UserId,
+  type WorkOrderId,
+} from "@irruptive/shared";
+import {
+  createDatabase,
   WorkOrderEventRepository,
   WorkOrderRepository,
   type CreateWorkOrderInput,
@@ -21,8 +28,9 @@ if (!connectionString) {
 }
 
 const pool = new Pool({ connectionString });
-const repository = new WorkOrderRepository(pool);
-const eventRepository = new WorkOrderEventRepository(pool);
+const db = createDatabase(pool);
+const repository = new WorkOrderRepository(db);
+const eventRepository = new WorkOrderEventRepository(db);
 
 beforeAll(async () => {
   await pool.query("select 1");
@@ -34,10 +42,10 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  await pool.end();
+  await db.destroy();
 });
 
-async function createUser(): Promise<string> {
+async function createUser(): Promise<UserId> {
   const id = randomUUID();
 
   await pool.query(
@@ -48,7 +56,7 @@ async function createUser(): Promise<string> {
     [id, "Test Requester", `${id}@example.com`, "requester"],
   );
 
-  return id;
+  return userIdSchema.parse(id);
 }
 
 async function createWorkOrder(
@@ -136,7 +144,9 @@ describe("WorkOrderRepository", () => {
     });
 
     it("returns null when a work order does not exist", async () => {
-      await expect(repository.findById(randomUUID())).resolves.toBeNull();
+      await expect(
+        repository.findById(workOrderIdSchema.parse(randomUUID())),
+      ).resolves.toBeNull();
     });
   });
 
@@ -156,23 +166,40 @@ describe("WorkOrderRepository", () => {
         createdBy,
       });
 
-      const firstPage = await repository.list({
-        limit: 1,
-        offset: 0,
-      });
-
+      const firstPage = await repository.list({ limit: 1 });
       const secondPage = await repository.list({
         limit: 1,
-        offset: 1,
+        cursor: firstPage.nextCursor ?? undefined,
       });
 
-      expect(firstPage).toHaveLength(1);
-      expect(secondPage).toHaveLength(1);
-      expect(firstPage[0]?.id).not.toBe(secondPage[0]?.id);
+      expect(firstPage.items).toEqual([second]);
+      expect(firstPage.nextCursor).toBe(second.id);
+      expect(secondPage.items).toEqual([first]);
+      expect(secondPage.nextCursor).toBeNull();
+    });
 
-      expect(new Set([firstPage[0]?.id, secondPage[0]?.id])).toEqual(
-        new Set([first.id, second.id]),
+    it("pages exactly across work orders created in the same millisecond", async () => {
+      const createdBy = await createUser();
+      const created = [
+        await createWorkOrder({ createdBy }),
+        await createWorkOrder({ createdBy }),
+        await createWorkOrder({ createdBy }),
+      ];
+      await pool.query(
+        "UPDATE work_orders SET created_at = '2026-08-16T12:00:00.000123Z'",
       );
+
+      const seen: string[] = [];
+      let cursor: WorkOrderId | undefined;
+
+      do {
+        const page = await repository.list({ limit: 1, cursor });
+        seen.push(...page.items.map((item) => item.id));
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor !== undefined);
+
+      expect(seen).toHaveLength(3);
+      expect(new Set(seen)).toEqual(new Set(created.map((item) => item.id)));
     });
 
     it("applies ownership and assignment visibility before pagination", async () => {
@@ -187,11 +214,11 @@ describe("WorkOrderRepository", () => {
       await createWorkOrder({ createdBy: secondRequester });
 
       await expect(
-        repository.list({ limit: 20, offset: 0, createdBy: firstRequester }),
-      ).resolves.toEqual([owned]);
+        repository.list({ limit: 20, createdBy: firstRequester }),
+      ).resolves.toEqual({ items: [owned], nextCursor: null });
       await expect(
-        repository.list({ limit: 20, offset: 0, assignedTo: technician }),
-      ).resolves.toEqual([assigned]);
+        repository.list({ limit: 20, assignedTo: technician }),
+      ).resolves.toEqual({ items: [assigned], nextCursor: null });
     });
   });
 
@@ -213,7 +240,9 @@ describe("WorkOrderRepository", () => {
 
     it("returns null when updating a missing work order", async () => {
       await expect(
-        repository.update(randomUUID(), { priority: "critical" }),
+        repository.update(workOrderIdSchema.parse(randomUUID()), {
+          priority: "critical",
+        }),
       ).resolves.toBeNull();
     });
 
@@ -351,9 +380,9 @@ describe("WorkOrderRepository", () => {
     });
 
     it("rejects an update with no fields", async () => {
-      await expect(repository.update(randomUUID(), {})).rejects.toThrow(
-        "Update requires at least one field",
-      );
+      await expect(
+        repository.update(workOrderIdSchema.parse(randomUUID()), {}),
+      ).rejects.toThrow("Update requires at least one field");
     });
   });
 
@@ -366,7 +395,9 @@ describe("WorkOrderRepository", () => {
     });
 
     it("returns false when deleting a missing work order", async () => {
-      await expect(repository.delete(randomUUID())).resolves.toBe(false);
+      await expect(
+        repository.delete(workOrderIdSchema.parse(randomUUID())),
+      ).resolves.toBe(false);
     });
   });
 });

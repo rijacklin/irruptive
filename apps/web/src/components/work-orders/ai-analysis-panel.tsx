@@ -1,24 +1,51 @@
-import type { UserRole } from "@irruptive/shared";
+import { useQuery } from "@tanstack/react-query";
+import type { WorkOrderId } from "@irruptive/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAIAnalysis, useCreateAIAnalysis } from "@/hooks/use-ai-analysis";
+import { useGenerateAIAnalysis } from "@/hooks/use-generate-ai-analysis";
+import { getApiErrorCode, useTRPC, type ApiErrorCode } from "@/lib/trpc";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
 });
 
-interface AIAnalysisPanelProps {
-  workOrderId: string;
-  role: UserRole | undefined;
+/** User-facing explanations for AI failures; other errors use the server message. */
+function describeGenerationError(
+  code: ApiErrorCode | null,
+  fallback: string,
+): string {
+  switch (code) {
+    case "AI_PROVIDER_UNAVAILABLE":
+      return "AI analysis isn't configured for this environment.";
+    case "AI_PROVIDER_TIMEOUT":
+      return "The AI provider took too long to respond. Try again shortly.";
+    case "AI_PROVIDER_RATE_LIMITED":
+      return "Too many analysis requests right now. Try again in a minute.";
+    case "AI_PROVIDER_INVALID_OUTPUT":
+    case "AI_PROVIDER_FAILURE":
+      return "The AI provider returned an unusable response. Try again.";
+    default:
+      return fallback;
+  }
 }
 
-export function AIAnalysisPanel({ workOrderId, role }: AIAnalysisPanelProps) {
-  const analysisQuery = useAIAnalysis(workOrderId);
-  const createAnalysis = useCreateAIAnalysis();
-  const canRequest =
-    role === "supervisor" || role === "admin" || role === "technician";
+interface AIAnalysisPanelProps {
+  workOrderId: WorkOrderId;
+  /** Whether the server permits this user to request a (paid) analysis. */
+  canRequest: boolean;
+}
+
+export function AIAnalysisPanel({
+  workOrderId,
+  canRequest,
+}: AIAnalysisPanelProps) {
+  const trpc = useTRPC();
+  const analysisQuery = useQuery(
+    trpc.aiAnalysis.latest.queryOptions({ workOrderId }),
+  );
+  const createAnalysis = useGenerateAIAnalysis();
   const analysis = analysisQuery.data;
 
   return (
@@ -44,7 +71,9 @@ export function AIAnalysisPanel({ workOrderId, role }: AIAnalysisPanelProps) {
           <Button
             type="button"
             size="sm"
-            onClick={() => createAnalysis.mutate({ workOrderId })}
+            onClick={() => {
+              createAnalysis.mutate({ workOrderId });
+            }}
             disabled={createAnalysis.isPending}
           >
             {createAnalysis.isPending
@@ -124,15 +153,21 @@ export function AIAnalysisPanel({ workOrderId, role }: AIAnalysisPanelProps) {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Generated {dateFormatter.format(analysis.createdAt)} by{" "}
-            {analysis.provider} / {analysis.model} ({analysis.promptVersion})
+            Generated{" "}
+            <time dateTime={analysis.createdAt.toISOString()}>
+              {dateFormatter.format(analysis.createdAt)}
+            </time>{" "}
+            by {analysis.provider} / {analysis.model} ({analysis.promptVersion})
           </p>
         </div>
       )}
 
       {createAnalysis.isError ? (
         <p className="mt-4 text-sm text-destructive" role="alert">
-          {createAnalysis.error.message}
+          {describeGenerationError(
+            getApiErrorCode(createAnalysis.error),
+            createAnalysis.error.message,
+          )}
         </p>
       ) : null}
     </section>

@@ -1,21 +1,12 @@
-import type { Pool } from "pg";
-import type { WorkOrderPriority } from "@irruptive/shared";
+import type { Selectable } from "kysely";
+import type { WorkOrderId, WorkOrderPriority } from "@irruptive/shared";
+import type { Database } from "../database.js";
+import type { AiAnalyses } from "../generated/database.js";
 
-export interface AIAnalysis {
-  id: string;
-  workOrderId: string;
-  provider: string;
-  model: string;
-  promptVersion: string;
-  summary: string;
-  suggestedPriority: WorkOrderPriority | null;
-  suggestedCategory: string | null;
-  suggestedActions: string[];
-  createdAt: Date;
-}
+export type AIAnalysis = Selectable<AiAnalyses>;
 
 export interface CreateAIAnalysisInput {
-  workOrderId: string;
+  workOrderId: WorkOrderId;
   provider: string;
   model: string;
   promptVersion: string;
@@ -25,113 +16,58 @@ export interface CreateAIAnalysisInput {
   suggestedActions: string[];
 }
 
-interface AIAnalysisRow {
-  id: string;
-  work_order_id: string;
-  provider: string;
-  model: string;
-  prompt_version: string;
-  summary: string;
-  suggested_priority: WorkOrderPriority | null;
-  suggested_category: string | null;
-  suggested_actions: string[];
-  created_at: Date;
-}
-
-const columns = `
-  id,
-  work_order_id,
-  provider,
-  model,
-  prompt_version,
-  summary,
-  suggested_priority,
-  suggested_category,
-  suggested_actions,
-  created_at
-`;
-
-function mapRow(row: AIAnalysisRow): AIAnalysis {
-  return {
-    id: row.id,
-    workOrderId: row.work_order_id,
-    provider: row.provider,
-    model: row.model,
-    promptVersion: row.prompt_version,
-    summary: row.summary,
-    suggestedPriority: row.suggested_priority,
-    suggestedCategory: row.suggested_category,
-    suggestedActions: row.suggested_actions,
-    createdAt: row.created_at,
-  };
-}
+const analysisColumns = [
+  "id",
+  "workOrderId",
+  "provider",
+  "model",
+  "promptVersion",
+  "summary",
+  "suggestedPriority",
+  "suggestedCategory",
+  "suggestedActions",
+  "createdAt",
+] as const;
 
 export class AIAnalysisRepository {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly db: Database) {}
 
   /**
    * Creates an AI analysis record in the database.
    *
    * @param input - The data required to create an AI analysis.
    * @returns The persisted AI analysis.
-   * @throws Error if the database does not return the persisted AI analysis.
    */
   async create(input: CreateAIAnalysisInput): Promise<AIAnalysis> {
-    const result = await this.pool.query<AIAnalysisRow>(
-      `
-        INSERT INTO ai_analyses (
-          work_order_id,
-          provider,
-          model,
-          prompt_version,
-          summary,
-          suggested_priority,
-          suggested_category,
-          suggested_actions
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
-        RETURNING ${columns}
-      `,
-      [
-        input.workOrderId,
-        input.provider,
-        input.model,
-        input.promptVersion,
-        input.summary,
-        input.suggestedPriority,
-        input.suggestedCategory,
-        JSON.stringify(input.suggestedActions),
-      ],
-    );
-    const row = result.rows[0];
-
-    if (!row) {
-      throw new Error("AI analysis insert returned no row");
-    }
-
-    return mapRow(row);
+    return this.db
+      .insertInto("aiAnalyses")
+      .values({
+        ...input,
+        // pg would send a JS array as a Postgres array; jsonb needs JSON text.
+        suggestedActions: JSON.stringify(input.suggestedActions),
+      })
+      .returning(analysisColumns)
+      .executeTakeFirstOrThrow();
   }
 
   /**
    * Finds the latest AI analysis associated with a given work order.
    *
-   * @param workOrderId - The ID of the work order to retrieve latest AI analysis from.
-   * @returns The latest AI analysis associated with work order, or null if no AI analysis exists on work order.
+   * @param workOrderId - The work order whose latest analysis to retrieve.
+   * @returns The latest analysis, or null when none exists.
    */
   async findLatestByWorkOrderId(
-    workOrderId: string,
+    workOrderId: WorkOrderId,
   ): Promise<AIAnalysis | null> {
-    const result = await this.pool.query<AIAnalysisRow>(
-      `
-        SELECT ${columns}
-        FROM ai_analyses
-        WHERE work_order_id = $1
-        ORDER BY created_at DESC, id DESC
-        LIMIT 1
-      `,
-      [workOrderId],
-    );
-    const row = result.rows[0];
-    return row ? mapRow(row) : null;
+    const analysis = await this.db
+      .selectFrom("aiAnalyses")
+      .select(analysisColumns)
+      .where("workOrderId", "=", workOrderId)
+      .orderBy("createdAt", "desc")
+      .orderBy("id", "desc")
+      .limit(1)
+      .executeTakeFirst();
+
+    return analysis ?? null;
   }
 }

@@ -88,7 +88,9 @@ export function CreateWorkOrderPage() {
             id="title"
             name="title"
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => {
+              setTitle(event.target.value);
+            }}
             minLength={3}
             maxLength={200}
             required
@@ -109,7 +111,9 @@ export function CreateWorkOrderPage() {
             id="description"
             name="description"
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
+            onChange={(event) => {
+              setDescription(event.target.value);
+            }}
             minLength={10}
             required
             aria-describedby="description-help"
@@ -154,7 +158,9 @@ export function CreateWorkOrderPage() {
               id="category"
               name="category"
               value={category}
-              onChange={(event) => setCategory(event.target.value)}
+              onChange={(event) => {
+                setCategory(event.target.value);
+              }}
               placeholder="Mechanical"
             />
           </div>

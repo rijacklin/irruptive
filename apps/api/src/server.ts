@@ -2,6 +2,7 @@ import { toNodeHandler } from "better-auth/node";
 import {
   checkDatabaseConnection,
   CommentRepository,
+  createDatabase,
   createDatabasePool,
   UserRepository,
   WorkOrderEventRepository,
@@ -9,7 +10,7 @@ import {
   AIAnalysisRepository,
 } from "@irruptive/database";
 import { createApp } from "./app.js";
-import { loadEnvironment } from "./config.js";
+import { getAIConfiguration, loadEnvironment } from "./config.js";
 import { WorkOrderService } from "./services/work-order-service.js";
 import { CommentService } from "./services/comment-service.js";
 import { UserService } from "./services/user-service.js";
@@ -17,6 +18,7 @@ import { createAuth } from "./auth.js";
 import { WorkOrderActivityService } from "./services/work-order-activity-service.js";
 import { AIAnalysisService } from "./services/ai-analysis-service.js";
 import { OpenAIProvider } from "./ai/openai-provider.js";
+import { createLogger } from "./logger.js";
 
 /** load app env */
 try {
@@ -33,11 +35,16 @@ try {
   }
 }
 const environment = loadEnvironment();
+const logger = createLogger({
+  level: environment.LOG_LEVEL,
+  pretty: environment.NODE_ENV !== "production",
+});
 
 /** create db connection pool and connect to postgres db */
 const pool = createDatabasePool({ connectionString: environment.DATABASE_URL });
 await checkDatabaseConnection(pool);
-console.log("Database connection established");
+const db = createDatabase(pool);
+logger.info("Database connection established");
 
 /** setup app authentication */
 const auth = createAuth(pool, {
@@ -47,11 +54,11 @@ const auth = createAuth(pool, {
 });
 
 /** setup repositories and services */
-const workOrderRepository = new WorkOrderRepository(pool);
-const commentRepository = new CommentRepository(pool);
-const userRepository = new UserRepository(pool);
-const workOrderEventRepository = new WorkOrderEventRepository(pool);
-const aiAnalysisRepository = new AIAnalysisRepository(pool);
+const workOrderRepository = new WorkOrderRepository(db);
+const commentRepository = new CommentRepository(db);
+const userRepository = new UserRepository(db);
+const workOrderEventRepository = new WorkOrderEventRepository(db);
+const aiAnalysisRepository = new AIAnalysisRepository(db);
 const workOrderService = new WorkOrderService(
   workOrderRepository,
   userRepository,
@@ -68,14 +75,8 @@ const workOrderActivityService = new WorkOrderActivityService(
 );
 
 /** configure openai provider and ai analysis service */
-const aiProvider =
-  environment.AI_PROVIDER === "openai"
-    ? new OpenAIProvider({
-        apiKey: environment.AI_API_KEY!,
-        model: environment.AI_MODEL!,
-        timeoutMs: environment.AI_TIMEOUT_MS,
-      })
-    : null;
+const aiConfiguration = getAIConfiguration(environment);
+const aiProvider = aiConfiguration ? new OpenAIProvider(aiConfiguration) : null;
 const aiAnalysisService = new AIAnalysisService(
   workOrderRepository,
   aiAnalysisRepository,
@@ -94,24 +95,30 @@ const app = createApp({
   authHandler: toNodeHandler(auth),
   resolveSession: (headers) => auth.api.getSession({ headers }),
   webOrigin: environment.WEB_ORIGIN,
+  logger,
 });
 
 /** start the api server */
 const server = app.listen(environment.API_PORT, environment.API_HOST, () => {
-  console.log(
-    `API listening on http://${environment.API_HOST}:${environment.API_PORT}`,
+  logger.info(
+    { host: environment.API_HOST, port: environment.API_PORT },
+    "API listening",
   );
 });
 
 /** properly handle server shutdown */
-async function shutdown(signal: string): Promise<void> {
-  console.log(`Received ${signal}; shutting down`);
-  server.close(async () => {
-    await pool.end();
-    process.exit(0);
+function shutdown(signal: string): void {
+  logger.info({ signal }, "Shutting down");
+  server.close(() => {
+    // Destroying Kysely also ends the underlying pg pool.
+    void db.destroy().then(() => process.exit(0));
   });
 }
 
 /** server can listen to OS signals and handle proper shutdowwn */
-process.on("SIGINT", () => void shutdown("SIGINT"));
-process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => {
+  shutdown("SIGINT");
+});
+process.on("SIGTERM", () => {
+  shutdown("SIGTERM");
+});

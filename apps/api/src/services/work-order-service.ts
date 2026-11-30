@@ -3,7 +3,9 @@ import type {
   ListWorkOrdersInput,
   UpdateWorkOrderInput,
   WorkOrder,
+  WorkOrderPage,
 } from "@irruptive/database";
+import type { UserId, WorkOrderId } from "@irruptive/shared";
 import type { User } from "@irruptive/database";
 import {
   AssigneeNotEligibleError,
@@ -20,14 +22,17 @@ import {
 
 export interface WorkOrderStore {
   create(input: CreateWorkOrderInput): Promise<WorkOrder>;
-  findById(id: string): Promise<WorkOrder | null>;
-  list(input: ListWorkOrdersInput): Promise<WorkOrder[]>;
-  update(id: string, input: UpdateWorkOrderInput): Promise<WorkOrder | null>;
-  delete(id: string): Promise<boolean>;
+  findById(id: WorkOrderId): Promise<WorkOrder | null>;
+  list(input: ListWorkOrdersInput): Promise<WorkOrderPage>;
+  update(
+    id: WorkOrderId,
+    input: UpdateWorkOrderInput,
+  ): Promise<WorkOrder | null>;
+  delete(id: WorkOrderId): Promise<boolean>;
 }
 
 export interface AssigneeStore {
-  findAssignableById(id: string): Promise<User | null>;
+  findAssignableById(id: UserId): Promise<User | null>;
 }
 
 export class WorkOrderService {
@@ -62,7 +67,7 @@ export class WorkOrderService {
    * @returns The requested work order.
    * @throws {@link WorkOrderNotFoundError} If the work order cannot be found.
    */
-  private async findRequired(id: string): Promise<WorkOrder> {
+  private async findRequired(id: WorkOrderId): Promise<WorkOrder> {
     const workOrder = await this.workOrders.findById(id);
 
     if (!workOrder) {
@@ -81,7 +86,10 @@ export class WorkOrderService {
    * @throws {@link WorkOrderNotFoundError} If the work order does not exist.
    * @throws {@link AuthorizationDeniedError} If the user is not authorized to view the work order.
    */
-  async getById(actor: AuthorizationActor, id: string): Promise<WorkOrder> {
+  async getById(
+    actor: AuthorizationActor,
+    id: WorkOrderId,
+  ): Promise<WorkOrder> {
     const workOrder = await this.findRequired(id);
 
     if (!canAccessWorkOrder(actor, workOrder, "view")) {
@@ -101,7 +109,7 @@ export class WorkOrderService {
   async list(
     actor: AuthorizationActor,
     input: ListWorkOrdersInput,
-  ): Promise<WorkOrder[]> {
+  ): Promise<WorkOrderPage> {
     return this.workOrders.list({ ...input, ...getWorkOrderListScope(actor) });
   }
 
@@ -118,7 +126,7 @@ export class WorkOrderService {
    */
   async update(
     actor: AuthorizationActor,
-    id: string,
+    id: WorkOrderId,
     input: UpdateWorkOrderInput,
   ): Promise<WorkOrder> {
     const existing = await this.findRequired(id);
@@ -155,7 +163,7 @@ export class WorkOrderService {
    * @throws {@link WorkOrderNotFoundError} If the work order does not exist.
    * @throws {@link AuthorizationDeniedError} If the user is not authorized to delete the work order.
    */
-  async delete(actor: AuthorizationActor, id: string): Promise<void> {
+  async delete(actor: AuthorizationActor, id: WorkOrderId): Promise<void> {
     const existing = await this.findRequired(id);
 
     if (!canAccessWorkOrder(actor, existing, "delete")) {

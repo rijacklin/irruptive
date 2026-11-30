@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
+import { userRoles } from "@irruptive/shared";
 
 /**
  * Defines the structure of a Better Auth configuration object.
@@ -48,7 +49,7 @@ export function createAuth(database: Pool, config: AuthConfiguration) {
       },
       additionalFields: {
         role: {
-          type: ["requester", "technician", "supervisor", "admin"],
+          type: [...userRoles],
           required: true,
           defaultValue: "requester",
           input: false,

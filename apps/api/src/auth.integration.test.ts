@@ -19,8 +19,8 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  await testApp.pool.end();
-  await signupDisabledApp.pool.end();
+  await testApp.close();
+  await signupDisabledApp.close();
 });
 
 describe("Better Auth integration", () => {

@@ -32,7 +32,7 @@ describe("createTrpcClient", () => {
     ).resolves.toEqual({ id: "a", createdAt });
 
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(String(url)).toMatch(
+    expect(url).toMatch(
       /^http:\/\/localhost:3000\/api\/trpc\/aiAnalysis\.latest\?batch=1&input=/,
     );
     expect(init).toMatchObject({ credentials: "include" });

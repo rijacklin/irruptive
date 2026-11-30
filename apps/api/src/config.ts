@@ -24,6 +24,10 @@ const environmentSchema = z
     AI_MODEL: optionalEnvironmentValue(z.string().trim().min(1)),
     AI_API_KEY: optionalEnvironmentValue(z.string().trim().min(1)),
     AI_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+    LOG_LEVEL: z
+      .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
+      .default("info"),
+    NODE_ENV: z.string().default("development"),
   })
   .superRefine((environment, context) => {
     if (environment.AI_PROVIDER !== "openai") {
@@ -41,6 +45,41 @@ const environmentSchema = z
     }
   });
 export type Environment = z.infer<typeof environmentSchema>;
+
+export interface AIConfiguration {
+  provider: "openai";
+  apiKey: string;
+  model: string;
+  timeoutMs: number;
+}
+
+/**
+ * Derives the AI provider configuration, or null when AI is disabled.
+ *
+ * @param environment - A validated environment.
+ * @returns The provider settings with required values narrowed to strings.
+ */
+export function getAIConfiguration(
+  environment: Environment,
+): AIConfiguration | null {
+  if (environment.AI_PROVIDER !== "openai") {
+    return null;
+  }
+
+  const { AI_API_KEY: apiKey, AI_MODEL: model } = environment;
+
+  // Unreachable after loadEnvironment, whose schema requires both values.
+  if (apiKey === undefined || model === undefined) {
+    throw new Error("AI_API_KEY and AI_MODEL are required for AI_PROVIDER");
+  }
+
+  return {
+    provider: "openai",
+    apiKey,
+    model,
+    timeoutMs: environment.AI_TIMEOUT_MS,
+  };
+}
 
 /**
  * Custom runtime error type thrown by loadEnvironment when environment validation fails.

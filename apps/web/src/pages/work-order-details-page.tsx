@@ -1,16 +1,20 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
+import { workOrderIdSchema, type WorkOrderId } from "@irruptive/shared";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   WorkOrderPriorityBadge,
   WorkOrderStatusBadge,
 } from "@/components/work-orders/work-order-badges";
-import { WorkOrderUpdateForm } from "@/components/work-orders/work-order-update-form";
+import {
+  WorkOrderUpdateForm,
+  canEditWorkOrder,
+} from "@/components/work-orders/work-order-update-form";
 import { WorkOrderComments } from "@/components/work-orders/work-order-comments";
 import { WorkOrderActivityTimeline } from "@/components/work-orders/work-order-activity-timeline";
 import { AIAnalysisPanel } from "@/components/work-orders/ai-analysis-panel";
-import { useWorkOrder } from "@/hooks/use-work-order";
-import { authClient } from "@/lib/auth-client";
+import { getApiErrorCode, useTRPC } from "@/lib/trpc";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -18,10 +22,61 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
 });
 
 export function WorkOrderDetailsPage() {
-  const { id = "" } = useParams();
-  const workOrderQuery = useWorkOrder(id);
-  const workOrder = workOrderQuery.data;
-  const session = authClient.useSession();
+  const parsedId = workOrderIdSchema.safeParse(useParams().id);
+
+  if (!parsedId.success) {
+    return (
+      <WorkOrderUnavailable
+        title="Work order not found"
+        message="The link does not point to a valid work order."
+      />
+    );
+  }
+
+  return <WorkOrderDetails id={parsedId.data} />;
+}
+
+function WorkOrderUnavailable({
+  title,
+  message,
+  onRetry,
+}: {
+  title: string;
+  message: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+      <div
+        className="flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4"
+        role="alert"
+      >
+        <div>
+          <h1 className="text-xl font-semibold">{title}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{message}</p>
+        </div>
+
+        <div className="flex gap-2">
+          {onRetry ? (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              Try again
+            </Button>
+          ) : null}
+          <Link
+            to="/work-orders"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Back to work orders
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function WorkOrderDetails({ id }: { id: WorkOrderId }) {
+  const trpc = useTRPC();
+  const workOrderQuery = useQuery(trpc.workOrder.byId.queryOptions({ id }));
 
   if (workOrderQuery.isPending) {
     return (
@@ -37,50 +92,37 @@ export function WorkOrderDetailsPage() {
     );
   }
 
-  if (workOrderQuery.isError || workOrder === undefined) {
-    return (
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
-        <div
-          className="flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4"
-          role="alert"
-        >
-          <div>
-            <h1 className="text-xl font-semibold">Could not load work order</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {workOrderQuery.error instanceof Error
-                ? workOrderQuery.error.message
-                : "The requested work order is unavailable."}
-            </p>
-          </div>
+  if (workOrderQuery.isError) {
+    const code = getApiErrorCode(workOrderQuery.error);
 
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void workOrderQuery.refetch()}
-            >
-              Try again
-            </Button>
-            <Link
-              to="/work-orders"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              Back to work orders
-            </Link>
-          </div>
-        </div>
-      </main>
-    );
+    switch (code) {
+      case "WORK_ORDER_NOT_FOUND":
+        return (
+          <WorkOrderUnavailable
+            title="Work order not found"
+            message="It may have been deleted."
+          />
+        );
+      case "AUTHORIZATION_DENIED":
+        return (
+          <WorkOrderUnavailable
+            title="Work order unavailable"
+            message="You do not have access to this work order."
+          />
+        );
+      default:
+        return (
+          <WorkOrderUnavailable
+            title="Could not load work order"
+            message={workOrderQuery.error.message}
+            onRetry={() => void workOrderQuery.refetch()}
+          />
+        );
+    }
   }
 
-  const updateMode =
-    session.data?.user.role === "supervisor" ||
-    session.data?.user.role === "admin"
-      ? "manage"
-      : session.data?.user.role === "technician" &&
-          session.data.user.id === workOrder.assignedTo
-        ? "technician"
-        : null;
+  const workOrder = workOrderQuery.data;
+  const { permissions } = workOrder;
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -109,13 +151,13 @@ export function WorkOrderDetailsPage() {
         </div>
       </header>
 
-      {updateMode !== null ? (
+      {canEditWorkOrder(permissions) ? (
         <WorkOrderUpdateForm
           id={workOrder.id}
           status={workOrder.status}
           priority={workOrder.priority}
           assignedTo={workOrder.assignedTo}
-          mode={updateMode}
+          permissions={permissions}
         />
       ) : null}
 
@@ -179,15 +221,15 @@ export function WorkOrderDetailsPage() {
 
       <AIAnalysisPanel
         workOrderId={workOrder.id}
-        role={
-          session.data?.user.role as
-            "requester" | "technician" | "supervisor" | "admin" | undefined
-        }
+        canRequest={permissions.canRequestAnalysis}
       />
 
       <WorkOrderActivityTimeline workOrderId={workOrder.id} />
 
-      <WorkOrderComments workOrderId={workOrder.id} />
+      <WorkOrderComments
+        workOrderId={workOrder.id}
+        canComment={permissions.canComment}
+      />
     </main>
   );
 }

@@ -1,18 +1,41 @@
-import { TRPCError, type TRPC_ERROR_CODE_KEY } from "@trpc/server";
-
 /**
- * Base class for expected application failures.
+ * Expected application failures, independent of any transport.
  *
- * Extending TRPCError lets tRPC derive the HTTP status from `code` without a
- * translation layer, while `appCode` stays a stable identifier for clients.
+ * Services throw these; the tRPC layer maps `kind` to a transport status and
+ * exposes `code` to clients as a stable identifier.
  */
-export class ApplicationError extends TRPCError {
+
+export type ApplicationErrorKind =
+  | "unauthenticated"
+  | "forbidden"
+  | "not_found"
+  | "unprocessable"
+  | "unavailable"
+  | "timeout"
+  | "rate_limited"
+  | "upstream";
+
+export const applicationErrorCodes = [
+  "AUTHENTICATION_REQUIRED",
+  "AUTHORIZATION_DENIED",
+  "WORK_ORDER_NOT_FOUND",
+  "ASSIGNEE_NOT_ELIGIBLE",
+  "AI_PROVIDER_UNAVAILABLE",
+  "AI_PROVIDER_TIMEOUT",
+  "AI_PROVIDER_RATE_LIMITED",
+  "AI_PROVIDER_INVALID_OUTPUT",
+  "AI_PROVIDER_FAILURE",
+] as const;
+
+export type ApplicationErrorCode = (typeof applicationErrorCodes)[number];
+
+export class ApplicationError extends Error {
   constructor(
-    code: TRPC_ERROR_CODE_KEY,
-    public readonly appCode: string,
+    public readonly kind: ApplicationErrorKind,
+    public readonly code: ApplicationErrorCode,
     message: string,
   ) {
-    super({ code, message });
+    super(message);
     this.name = "ApplicationError";
   }
 }
@@ -20,7 +43,7 @@ export class ApplicationError extends TRPCError {
 export class AuthenticationRequiredError extends ApplicationError {
   constructor() {
     super(
-      "UNAUTHORIZED",
+      "unauthenticated",
       "AUTHENTICATION_REQUIRED",
       "Authentication is required.",
     );
@@ -30,7 +53,7 @@ export class AuthenticationRequiredError extends ApplicationError {
 export class AuthorizationDeniedError extends ApplicationError {
   constructor() {
     super(
-      "FORBIDDEN",
+      "forbidden",
       "AUTHORIZATION_DENIED",
       "You do not have permission to perform this operation.",
     );
@@ -40,7 +63,7 @@ export class AuthorizationDeniedError extends ApplicationError {
 export class WorkOrderNotFoundError extends ApplicationError {
   constructor(id: string) {
     super(
-      "NOT_FOUND",
+      "not_found",
       "WORK_ORDER_NOT_FOUND",
       `Work order ${id} does not exist.`,
     );
@@ -50,7 +73,7 @@ export class WorkOrderNotFoundError extends ApplicationError {
 export class AssigneeNotEligibleError extends ApplicationError {
   constructor(id: string) {
     super(
-      "UNPROCESSABLE_CONTENT",
+      "unprocessable",
       "ASSIGNEE_NOT_ELIGIBLE",
       `User ${id} is not eligible for work-order assignment.`,
     );
@@ -60,7 +83,7 @@ export class AssigneeNotEligibleError extends ApplicationError {
 export class AIProviderUnavailableError extends ApplicationError {
   constructor() {
     super(
-      "SERVICE_UNAVAILABLE",
+      "unavailable",
       "AI_PROVIDER_UNAVAILABLE",
       "AI analysis is not configured or is currently unavailable.",
     );
@@ -70,7 +93,7 @@ export class AIProviderUnavailableError extends ApplicationError {
 export class AIProviderTimeoutError extends ApplicationError {
   constructor() {
     super(
-      "GATEWAY_TIMEOUT",
+      "timeout",
       "AI_PROVIDER_TIMEOUT",
       "The AI provider request timed out.",
     );
@@ -80,7 +103,7 @@ export class AIProviderTimeoutError extends ApplicationError {
 export class AIProviderRateLimitError extends ApplicationError {
   constructor() {
     super(
-      "TOO_MANY_REQUESTS",
+      "rate_limited",
       "AI_PROVIDER_RATE_LIMITED",
       "The AI provider rate limit was exceeded.",
     );
@@ -90,7 +113,7 @@ export class AIProviderRateLimitError extends ApplicationError {
 export class AIProviderOutputError extends ApplicationError {
   constructor() {
     super(
-      "BAD_GATEWAY",
+      "upstream",
       "AI_PROVIDER_INVALID_OUTPUT",
       "The AI provider returned invalid output.",
     );
@@ -99,10 +122,6 @@ export class AIProviderOutputError extends ApplicationError {
 
 export class AIProviderUpstreamError extends ApplicationError {
   constructor() {
-    super(
-      "BAD_GATEWAY",
-      "AI_PROVIDER_FAILURE",
-      "The AI provider request failed.",
-    );
+    super("upstream", "AI_PROVIDER_FAILURE", "The AI provider request failed.");
   }
 }

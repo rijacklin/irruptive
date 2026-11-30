@@ -18,5 +18,6 @@ export const appRouter = router({
 export type AppRouter = typeof appRouter;
 export type RouterInputs = inferRouterInputs<AppRouter>;
 export type RouterOutputs = inferRouterOutputs<AppRouter>;
+export type { ApiErrorCode } from "./trpc.js";
 
 export const createCaller = createCallerFactory(appRouter);

@@ -3,6 +3,7 @@ import { toNodeHandler } from "better-auth/node";
 import {
   checkDatabaseConnection,
   CommentRepository,
+  createDatabase,
   createDatabasePool,
   UserRepository,
   WorkOrderEventRepository,
@@ -19,6 +20,8 @@ import { WorkOrderActivityService } from "../services/work-order-activity-servic
 import { AIAnalysisService } from "../services/ai-analysis-service.js";
 import { FakeAIProvider } from "../ai/fake-ai-provider.js";
 import type { AIProvider } from "../ai/ai-provider.js";
+import { userIdSchema, type UserRole } from "@irruptive/shared";
+import { createLogger } from "../logger.js";
 
 loadDotenv({
   path: new URL("../../../../.env", import.meta.url),
@@ -53,11 +56,12 @@ export async function createIntegrationTestApp(
     throw error;
   }
 
-  const workOrderRepository = new WorkOrderRepository(pool);
-  const commentRepository = new CommentRepository(pool);
-  const userRepository = new UserRepository(pool);
-  const workOrderEventRepository = new WorkOrderEventRepository(pool);
-  const aiAnalysisRepository = new AIAnalysisRepository(pool);
+  const db = createDatabase(pool);
+  const workOrderRepository = new WorkOrderRepository(db);
+  const commentRepository = new CommentRepository(db);
+  const userRepository = new UserRepository(db);
+  const workOrderEventRepository = new WorkOrderEventRepository(db);
+  const aiAnalysisRepository = new AIAnalysisRepository(db);
   const workOrderService = new WorkOrderService(
     workOrderRepository,
     userRepository,
@@ -97,17 +101,28 @@ export async function createIntegrationTestApp(
     authHandler: toNodeHandler(auth),
     resolveSession: options.useBetterAuthSessions
       ? (headers) => auth.api.getSession({ headers })
-      : async () =>
-          actor === null ? null : { user: { id: actor.id, role: actor.role } },
+      : () =>
+          Promise.resolve(
+            actor === null
+              ? null
+              : { user: { id: actor.id, role: actor.role } },
+          ),
     webOrigin: "http://localhost:5173",
+    logger: createLogger({ level: "silent" }),
   });
 
   return {
     app,
     pool,
+    db,
     auth,
-    setActor(nextActor: AuthorizationActor | null) {
-      actor = nextActor;
+    /** Ends the database connection; also ends the pool. */
+    close: () => db.destroy(),
+    setActor(nextActor: { id: string; role: UserRole } | null) {
+      actor =
+        nextActor === null
+          ? null
+          : { id: userIdSchema.parse(nextActor.id), role: nextActor.role };
     },
   };
 }

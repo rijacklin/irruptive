@@ -53,7 +53,10 @@ export function LoginPage() {
           Use the credentials provided by your administrator.
         </p>
 
-        <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+        <form
+          className="mt-6 space-y-4"
+          onSubmit={(event) => void handleSubmit(event)}
+        >
           <div className="space-y-2">
             <label className="text-sm font-medium" htmlFor="login-email">
               Email
@@ -65,7 +68,9 @@ export function LoginPage() {
               autoComplete="email"
               required
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+              }}
             />
           </div>
 
@@ -81,7 +86,9 @@ export function LoginPage() {
               required
               minLength={12}
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+              }}
             />
           </div>
 

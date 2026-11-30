@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { config } from "dotenv";
 import { Pool } from "pg";
+import { userIdSchema, type UserId, type WorkOrderId } from "@irruptive/shared";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
+  createDatabase,
   CommentRepository,
   WorkOrderRepository,
   type Comment,
@@ -20,8 +22,9 @@ if (!connectionString) {
 }
 
 const pool = new Pool({ connectionString });
-const commentRepository = new CommentRepository(pool);
-const workOrderRepository = new WorkOrderRepository(pool);
+const db = createDatabase(pool);
+const commentRepository = new CommentRepository(db);
+const workOrderRepository = new WorkOrderRepository(db);
 
 beforeAll(async () => {
   await pool.query("select 1");
@@ -34,10 +37,10 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  await pool.end();
+  await db.destroy();
 });
 
-async function createUser(): Promise<string> {
+async function createUser(): Promise<UserId> {
   const id = randomUUID();
 
   await pool.query(
@@ -48,10 +51,10 @@ async function createUser(): Promise<string> {
     [id, "Test Commenter", `${id}@example.com`, "technician"],
   );
 
-  return id;
+  return userIdSchema.parse(id);
 }
 
-async function createWorkOrder(createdBy: string): Promise<string> {
+async function createWorkOrder(createdBy: UserId): Promise<WorkOrderId> {
   const workOrder = await workOrderRepository.create({
     title: "Conveyor intermittently stopping",
     description: "Operator reports grinding before shutdown.",

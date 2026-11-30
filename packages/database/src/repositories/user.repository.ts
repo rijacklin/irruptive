@@ -1,77 +1,54 @@
-import type { Pool } from "pg";
-import type { UserRole } from "@irruptive/shared";
+import type { Selectable } from "kysely";
+import type { UserId, UserRole } from "@irruptive/shared";
+import type { Database } from "../database.js";
+import type { Users } from "../generated/database.js";
 
-export interface User {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  createdAt: Date;
-}
+const userColumns = ["id", "name", "email", "role", "createdAt"] as const;
+
+/** Application view of a user; auth-only columns are not selected. */
+export type User = Pick<Selectable<Users>, (typeof userColumns)[number]>;
 
 export interface ListUsersInput {
   role?: UserRole;
 }
 
-interface UserRow {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  created_at: Date;
-}
-
-function mapUserRow(row: UserRow): User {
-  return {
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    role: row.role,
-    createdAt: row.created_at,
-  };
-}
-
 export class UserRepository {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly db: Database) {}
 
   /**
    * Finds an assignable technician by ID.
    *
    * @param id - The ID of the user to find.
-   * @returns The user when found, or null if the user doesn't exist or is not assigned the technican role.
+   * @returns The user, or null if the user doesn't exist or is not a technician.
    */
-  async findAssignableById(id: string): Promise<User | null> {
-    const result = await this.pool.query<UserRow>(
-      `
-        SELECT id, name, email, role, created_at
-        FROM users
-        WHERE id = $1
-          AND role = 'technician'
-      `,
-      [id],
-    );
+  async findAssignableById(id: UserId): Promise<User | null> {
+    const user = await this.db
+      .selectFrom("users")
+      .select(userColumns)
+      .where("id", "=", id)
+      .where("role", "=", "technician")
+      .executeTakeFirst();
 
-    const row = result.rows[0];
-    return row ? mapUserRow(row) : null;
+    return user ?? null;
   }
 
   /**
    * Lists users matching provided criteria.
    *
-   * @param input - Filter/order criteria for the user list.
-   * @returns The lists of users matching provided criteria.
+   * @param input - Filter criteria for the user list.
+   * @returns The matching users ordered by name.
    */
   async list(input: ListUsersInput): Promise<User[]> {
-    const result = await this.pool.query<UserRow>(
-      `
-        SELECT id, name, email, role, created_at
-        FROM users
-        WHERE ($1::text IS NULL OR role = $1)
-        ORDER BY name, id
-      `,
-      [input.role ?? null],
-    );
+    let query = this.db
+      .selectFrom("users")
+      .select(userColumns)
+      .orderBy("name")
+      .orderBy("id");
 
-    return result.rows.map(mapUserRow);
+    if (input.role !== undefined) {
+      query = query.where("role", "=", input.role);
+    }
+
+    return query.execute();
   }
 }

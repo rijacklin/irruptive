@@ -9,13 +9,14 @@ import {
   type AppServices,
   type SessionResolver,
 } from "./trpc/context.js";
-import { ApplicationError } from "./errors/application-error.js";
+import type { Logger } from "./logger.js";
 
 export interface AppDependencies {
   services: AppServices;
   authHandler: RequestHandler;
   resolveSession: SessionResolver;
   webOrigin: string;
+  logger: Logger;
 }
 
 /**
@@ -48,16 +49,12 @@ export function createApp(dependencies: AppDependencies) {
     "/api/trpc",
     createExpressMiddleware({
       router: appRouter,
-      createContext: createContextFactory(
-        dependencies.services,
-        dependencies.resolveSession,
-      ),
-      onError({ error, path }) {
-        if (
-          error.code === "INTERNAL_SERVER_ERROR" &&
-          !(error instanceof ApplicationError)
-        ) {
-          console.error({ path, error });
+      createContext: createContextFactory(dependencies),
+      onError({ error, ctx }) {
+        // Procedure outcomes are logged by the tRPC middleware; this only
+        // catches failures that happen before a context exists.
+        if (ctx === undefined) {
+          dependencies.logger.error({ err: error }, "tRPC request failed");
         }
       },
     }),

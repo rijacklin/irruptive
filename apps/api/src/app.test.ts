@@ -1,9 +1,10 @@
+import { testId } from "./test/ids.js";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestApp } from "./test/create-test-app.js";
 import { trpcMutation, trpcQuery } from "./test/trpc-http.js";
 
-const workOrderId = "6efd02fb-37ae-4685-b0c8-d7408afbf3b3";
+const workOrderId = testId.workOrder("6efd02fb-37ae-4685-b0c8-d7408afbf3b3");
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -45,7 +46,7 @@ describe("tRPC HTTP transport", () => {
       status: "open",
       priority: "high",
       category: null,
-      createdBy: "234173b3-13a5-43c8-baf7-bf06640cf7fd",
+      createdBy: testId.user("234173b3-13a5-43c8-baf7-bf06640cf7fd"),
       assignedTo: null,
       createdAt,
       updatedAt: createdAt,
@@ -99,13 +100,10 @@ describe("tRPC HTTP transport", () => {
   });
 
   it("does not expose unexpected internal errors", async () => {
-    const { app, store } = createTestApp();
+    const { app, store, logs } = createTestApp();
     vi.mocked(store.findById).mockRejectedValue(
       new Error("database password leaked here"),
     );
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
 
     const response = await request(app).get(
       `/api/trpc/workOrder.byId?input=${encodeURIComponent(
@@ -116,10 +114,20 @@ describe("tRPC HTTP transport", () => {
     expect(response.status).toBe(500);
     expect(response.body.error.json).toMatchObject({
       message: "An unexpected error occurred.",
-      data: { code: "INTERNAL_SERVER_ERROR", appCode: "INTERNAL_SERVER_ERROR" },
+      data: { code: "INTERNAL_SERVER_ERROR", appCode: null },
     });
     expect(response.text).not.toContain("database password");
-    expect(consoleError).toHaveBeenCalled();
+    expect(logs).toContainEqual(
+      expect.objectContaining({
+        level: 50,
+        msg: "procedure failed",
+        path: "workOrder.byId",
+        requestId: expect.any(String),
+        err: expect.objectContaining({
+          message: "database password leaked here",
+        }),
+      }),
+    );
   });
 
   it("rejects malformed JSON", async () => {
