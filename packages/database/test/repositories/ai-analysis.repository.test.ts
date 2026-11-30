@@ -1,8 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { config } from "dotenv";
 import { Pool } from "pg";
+import { userIdSchema } from "@irruptive/shared";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { AIAnalysisRepository, WorkOrderRepository } from "../../src/index.js";
+import {
+  createDatabase,
+  AIAnalysisRepository,
+  WorkOrderRepository,
+} from "../../src/index.js";
 
 config({ path: new URL("../../../../.env", import.meta.url), quiet: true });
 
@@ -12,8 +17,9 @@ if (!connectionString) {
 }
 
 const pool = new Pool({ connectionString });
-const analyses = new AIAnalysisRepository(pool);
-const workOrders = new WorkOrderRepository(pool);
+const db = createDatabase(pool);
+const analyses = new AIAnalysisRepository(db);
+const workOrders = new WorkOrderRepository(db);
 
 beforeAll(async () => {
   await pool.query("select 1");
@@ -25,7 +31,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  await pool.end();
+  await db.destroy();
 });
 
 async function createWorkOrder() {
@@ -37,7 +43,7 @@ async function createWorkOrder() {
   return workOrders.create({
     title: "Inspect conveyor",
     description: "Grinding noise before shutdown.",
-    createdBy: userId,
+    createdBy: userIdSchema.parse(userId),
   });
 }
 

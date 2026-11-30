@@ -1,132 +1,96 @@
-import type { Pool, PoolClient } from "pg";
-import type { WorkOrderPriority, WorkOrderStatus } from "@irruptive/shared";
+import { sql, type Selectable } from "kysely";
+import type {
+  UserId,
+  WorkOrderId,
+  WorkOrderPriority,
+  WorkOrderStatus,
+} from "@irruptive/shared";
+import type { Database } from "../database.js";
+import type { WorkOrders } from "../generated/database.js";
 import {
   WorkOrderEventRepository,
   type WorkOrderEventType,
 } from "./work-order-event.repository.js";
 
-export interface WorkOrder {
-  id: string;
-  title: string;
-  description: string;
-  status: WorkOrderStatus;
-  priority: WorkOrderPriority;
-  category: string | null;
-  createdBy: string;
-  assignedTo: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
+export type WorkOrder = Selectable<WorkOrders>;
 
 export interface CreateWorkOrderInput {
   title: string;
   description: string;
   priority?: WorkOrderPriority;
   category?: string | null;
-  createdBy: string;
-  assignedTo?: string | null;
+  createdBy: UserId;
+  assignedTo?: UserId | null;
 }
 
 export interface ListWorkOrdersInput {
   limit: number;
-  offset: number;
-  createdBy?: string;
-  assignedTo?: string;
+  /** ID of the last work order on the previous page; absent for the first page. */
+  cursor?: WorkOrderId | null | undefined;
+  createdBy?: UserId;
+  assignedTo?: UserId;
+}
+
+export interface WorkOrderPage {
+  items: WorkOrder[];
+  /** Cursor for the following page, or null on the last page. */
+  nextCursor: WorkOrderId | null;
 }
 
 export interface UpdateWorkOrderInput {
   status?: WorkOrderStatus;
   priority?: WorkOrderPriority;
   category?: string | null;
-  assignedTo?: string | null;
+  assignedTo?: UserId | null;
 }
 
-interface WorkOrderRow {
-  id: string;
-  title: string;
-  description: string;
-  status: WorkOrderStatus;
-  priority: WorkOrderPriority;
-  category: string | null;
-  created_by: string;
-  assigned_to: string | null;
-  created_at: Date;
-  updated_at: Date;
-}
+const workOrderColumns = [
+  "id",
+  "title",
+  "description",
+  "status",
+  "priority",
+  "category",
+  "createdBy",
+  "assignedTo",
+  "createdAt",
+  "updatedAt",
+] as const;
 
-const workOrderColumns = `
-  id,
-  title,
-  description,
-  status,
-  priority,
-  category,
-  created_by,
-  assigned_to,
-  created_at,
-  updated_at
-`;
-
-function mapWorkOrderRow(row: WorkOrderRow): WorkOrder {
-  return {
-    id: row.id,
-    title: row.title,
-    description: row.description,
-    status: row.status,
-    priority: row.priority,
-    category: row.category,
-    createdBy: row.created_by,
-    assignedTo: row.assigned_to,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
+const trackedChanges = [
+  ["status", "status_changed"],
+  ["priority", "priority_changed"],
+  ["category", "category_changed"],
+  ["assignedTo", "assignment_changed"],
+] as const satisfies ReadonlyArray<
+  readonly [keyof UpdateWorkOrderInput, WorkOrderEventType]
+>;
 
 export class WorkOrderRepository {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly db: Database) {}
 
   /**
-   * Creates a work order and associated event in the database.
+   * Creates a work order and its creation event in one transaction.
    *
    * @param input - The data required to create a work order.
    * @returns The persisted work order.
-   * @throws Error if the database does not reutrn the persisted work order.
    */
   async create(input: CreateWorkOrderInput): Promise<WorkOrder> {
-    return this.withTransaction(async (client) => {
-      const result = await client.query<WorkOrderRow>(
-        `
-          INSERT INTO work_orders (
-            title,
-            description,
-            priority,
-            category,
-            created_by,
-            assigned_to
-          )
-          VALUES ($1, $2, $3, $4, $5, $6)
-          RETURNING ${workOrderColumns}
-        `,
-        [
-          input.title,
-          input.description,
-          input.priority ?? "medium",
-          input.category ?? null,
-          input.createdBy,
-          input.assignedTo ?? null,
-        ],
-      );
+    return this.db.transaction().execute(async (trx) => {
+      const workOrder = await trx
+        .insertInto("workOrders")
+        .values({
+          title: input.title,
+          description: input.description,
+          priority: input.priority,
+          category: input.category ?? null,
+          createdBy: input.createdBy,
+          assignedTo: input.assignedTo ?? null,
+        })
+        .returning(workOrderColumns)
+        .executeTakeFirstOrThrow();
 
-      const row = result.rows[0];
-
-      if (!row) {
-        throw new Error("Work order insert returned no row");
-      }
-
-      const workOrder = mapWorkOrderRow(row);
-      const events = new WorkOrderEventRepository(client);
-
-      await events.create({
+      await new WorkOrderEventRepository(trx).create({
         workOrderId: workOrder.id,
         eventType: "work_order_created",
         eventData: {
@@ -148,166 +112,116 @@ export class WorkOrderRepository {
    * Returns the requested work order from the database.
    *
    * @param id - Work order identifier.
-   * @returns The requested work order, or null if that work order doesn't exist.
+   * @returns The requested work order, or null if it doesn't exist.
    */
-  async findById(id: string): Promise<WorkOrder | null> {
-    const result = await this.pool.query<WorkOrderRow>(
-      `
-        SELECT ${workOrderColumns}
-        FROM work_orders
-        WHERE id = $1
-      `,
-      [id],
-    );
+  async findById(id: WorkOrderId): Promise<WorkOrder | null> {
+    const workOrder = await this.db
+      .selectFrom("workOrders")
+      .select(workOrderColumns)
+      .where("id", "=", id)
+      .executeTakeFirst();
 
-    const row = result.rows[0];
-    return row ? mapWorkOrderRow(row) : null;
+    return workOrder ?? null;
   }
 
   /**
-   * Returns a paginated list of work orders.
+   * Returns one page of work orders, newest first, using keyset pagination.
    *
-   * @param input - Structured input for listing work orders.
-   * @returns The list of work orders.
+   * The cursor is the last work order ID from the previous page; its
+   * `(created_at, id)` pair is read in SQL so microsecond timestamps are
+   * compared exactly. If the cursor row has been deleted, the page is empty.
+   *
+   * @param input - Page size, optional cursor, and visibility filters.
+   * @returns The page of work orders and the cursor for the next page.
    */
-  async list(input: ListWorkOrdersInput): Promise<WorkOrder[]> {
-    const result = await this.pool.query<WorkOrderRow>(
-      `
-        SELECT ${workOrderColumns}
-        FROM work_orders
-        WHERE ($3::uuid IS NULL OR created_by = $3)
-          AND ($4::uuid IS NULL OR assigned_to = $4)
-        ORDER BY created_at DESC, id DESC
-        LIMIT $1
-        OFFSET $2
-      `,
-      [
-        input.limit,
-        input.offset,
-        input.createdBy ?? null,
-        input.assignedTo ?? null,
-      ],
-    );
+  async list(input: ListWorkOrdersInput): Promise<WorkOrderPage> {
+    const { cursor, createdBy, assignedTo } = input;
+    let query = this.db
+      .selectFrom("workOrders")
+      .select(workOrderColumns)
+      .orderBy("createdAt", "desc")
+      .orderBy("id", "desc")
+      .limit(input.limit + 1);
 
-    return result.rows.map(mapWorkOrderRow);
+    if (createdBy !== undefined) {
+      query = query.where("createdBy", "=", createdBy);
+    }
+
+    if (assignedTo !== undefined) {
+      query = query.where("assignedTo", "=", assignedTo);
+    }
+
+    if (cursor !== undefined && cursor !== null) {
+      query = query.where((eb) =>
+        eb(
+          eb.refTuple("workOrders.createdAt", "workOrders.id"),
+          "<",
+          eb
+            .selectFrom("workOrders as cursorRow")
+            .select(["cursorRow.createdAt", "cursorRow.id"])
+            .where("cursorRow.id", "=", cursor)
+            .$asTuple("createdAt", "id"),
+        ),
+      );
+    }
+
+    const rows = await query.execute();
+    const items = rows.slice(0, input.limit);
+    const last = items.at(-1);
+
+    return {
+      items,
+      nextCursor: rows.length > input.limit && last ? last.id : null,
+    };
   }
 
   /**
-   * Updates fields on an existing work order and records change events for altered fields.
-   * Field changes and associated events all occur in a single database transaction.
+   * Updates fields on an existing work order and records an event for each
+   * changed field, all in one transaction.
    *
    * @param id - Work order identifier.
-   * @param input - Structured input for updating a work order.
-   * @returns The updated work order, or null if work order does not exist.
-   * @throws Error if no updated fields are provided.
+   * @param input - Fields to update; undefined fields are left unchanged.
+   * @returns The updated work order, or null if the work order does not exist.
+   * @throws Error if no fields are provided.
    */
   async update(
-    id: string,
+    id: WorkOrderId,
     input: UpdateWorkOrderInput,
   ): Promise<WorkOrder | null> {
-    const assignments: string[] = [];
-    const values: unknown[] = [id];
-
-    const addAssignment = (column: string, value: unknown) => {
-      values.push(value);
-      assignments.push(`${column} = $${values.length}`);
-    };
-
-    if (input.status !== undefined) {
-      addAssignment("status", input.status);
-    }
-
-    if (input.priority !== undefined) {
-      addAssignment("priority", input.priority);
-    }
-
-    if (input.category !== undefined) {
-      addAssignment("category", input.category);
-    }
-
-    if (input.assignedTo !== undefined) {
-      addAssignment("assigned_to", input.assignedTo);
-    }
-
-    if (assignments.length === 0) {
+    if (Object.values(input).every((value) => value === undefined)) {
       throw new Error("Update requires at least one field");
     }
 
-    return this.withTransaction(async (client) => {
-      const existingResult = await client.query<WorkOrderRow>(
-        `
-          SELECT ${workOrderColumns}
-          FROM work_orders
-          WHERE id = $1
-          FOR UPDATE
-        `,
-        [id],
-      );
-      const existingRow = existingResult.rows[0];
+    return this.db.transaction().execute(async (trx) => {
+      const existing = await trx
+        .selectFrom("workOrders")
+        .select(workOrderColumns)
+        .where("id", "=", id)
+        .forUpdate()
+        .executeTakeFirst();
 
-      if (!existingRow) {
+      if (!existing) {
         return null;
       }
 
-      const existing = mapWorkOrderRow(existingRow);
-      const result = await client.query<WorkOrderRow>(
-        `
-          UPDATE work_orders
-          SET
-            ${assignments.join(",\n")},
-            updated_at = now()
-          WHERE id = $1
-          RETURNING ${workOrderColumns}
-        `,
-        values,
-      );
-      const row = result.rows[0];
+      const updated = await trx
+        .updateTable("workOrders")
+        .set({ ...input, updatedAt: sql<Date>`now()` })
+        .where("id", "=", id)
+        .returning(workOrderColumns)
+        .executeTakeFirstOrThrow();
 
-      if (!row) {
-        throw new Error("Work order update returned no row");
-      }
+      const events = new WorkOrderEventRepository(trx);
 
-      const updated = mapWorkOrderRow(row);
-      const events = new WorkOrderEventRepository(client);
-      const changes: Array<{
-        eventType: WorkOrderEventType;
-        previous: unknown;
-        current: unknown;
-      }> = [
-        {
-          eventType: "status_changed",
-          previous: existing.status,
-          current: updated.status,
-        },
-        {
-          eventType: "priority_changed",
-          previous: existing.priority,
-          current: updated.priority,
-        },
-        {
-          eventType: "category_changed",
-          previous: existing.category,
-          current: updated.category,
-        },
-        {
-          eventType: "assignment_changed",
-          previous: existing.assignedTo,
-          current: updated.assignedTo,
-        },
-      ];
-
-      for (const change of changes) {
-        if (change.previous === change.current) {
+      for (const [field, eventType] of trackedChanges) {
+        if (existing[field] === updated[field]) {
           continue;
         }
 
         await events.create({
           workOrderId: id,
-          eventType: change.eventType,
-          eventData: {
-            previous: change.previous,
-            current: change.current,
-          },
+          eventType,
+          eventData: { previous: existing[field], current: updated[field] },
         });
       }
 
@@ -319,42 +233,14 @@ export class WorkOrderRepository {
    * Deletes a work order from the database.
    *
    * @param id - Work order identifier.
-   * @returns True if a work order was deleted, false if none existed with that id.
+   * @returns True if a work order was deleted, false if none existed.
    */
-  async delete(id: string): Promise<boolean> {
-    const result = await this.pool.query(
-      `
-        DELETE FROM work_orders
-        WHERE id = $1
-      `,
-      [id],
-    );
+  async delete(id: WorkOrderId): Promise<boolean> {
+    const result = await this.db
+      .deleteFrom("workOrders")
+      .where("id", "=", id)
+      .executeTakeFirst();
 
-    return result.rowCount === 1;
-  }
-
-  /**
-   * Runs the given operation within a single database transaction.
-   *
-   * @param operation - The asynchronous operation to execute using the transaction client.
-   * @returns The value returned by the operation after the transaction commits successfully.
-   * @throws The original error if the operation or commit fails, after attempting to roll back the transaction.
-   */
-  private async withTransaction<T>(
-    operation: (client: PoolClient) => Promise<T>,
-  ): Promise<T> {
-    const client = await this.pool.connect();
-
-    try {
-      await client.query("BEGIN");
-      const result = await operation(client);
-      await client.query("COMMIT");
-      return result;
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
+    return result.numDeletedRows === 1n;
   }
 }

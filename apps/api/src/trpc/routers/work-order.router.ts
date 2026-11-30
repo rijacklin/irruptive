@@ -1,55 +1,56 @@
+import { getWorkOrderPermissions } from "../../authorization/work-order-authorization.js";
 import {
   createWorkOrderSchema,
   listWorkOrdersSchema,
   updateWorkOrderSchema,
   workOrderIdInputSchema,
 } from "../../schemas/work-order.schemas.js";
-import { serializeWorkOrder } from "../../serializers/work-order.serializer.js";
 import { authedProcedure, router } from "../trpc.js";
-import { withoutUndefined } from "../without-undefined.js";
 
 export const workOrderRouter = router({
-  list: authedProcedure
-    .input(listWorkOrdersSchema)
+  /** Pages through visible work orders, newest first. */
+  list: authedProcedure.input(listWorkOrdersSchema).query(({ ctx, input }) =>
+    ctx.services.workOrders.list(ctx.actor, {
+      limit: input.limit,
+      cursor: input.cursor,
+    }),
+  ),
+
+  /** Returns a work order with the actor's permissions for it. */
+  byId: authedProcedure
+    .input(workOrderIdInputSchema)
     .query(async ({ ctx, input }) => {
-      const workOrders = await ctx.services.workOrders.list(ctx.actor, input);
+      const workOrder = await ctx.services.workOrders.getById(
+        ctx.actor,
+        input.id,
+      );
 
       return {
-        items: workOrders.map(serializeWorkOrder),
-        pagination: input,
+        ...workOrder,
+        permissions: getWorkOrderPermissions(ctx.actor, workOrder),
       };
     }),
 
-  byId: authedProcedure
-    .input(workOrderIdInputSchema)
-    .query(async ({ ctx, input }) =>
-      serializeWorkOrder(
-        await ctx.services.workOrders.getById(ctx.actor, input.id),
-      ),
-    ),
-
   create: authedProcedure
     .input(createWorkOrderSchema)
-    .mutation(async ({ ctx, input }) =>
-      serializeWorkOrder(
-        await ctx.services.workOrders.create(
-          ctx.actor,
-          withoutUndefined(input),
-        ),
-      ),
+    .mutation(({ ctx, input }) =>
+      ctx.services.workOrders.create(ctx.actor, input),
     ),
 
   update: authedProcedure
     .input(updateWorkOrderSchema)
-    .mutation(async ({ ctx, input: { id, ...changes } }) =>
-      serializeWorkOrder(
-        await ctx.services.workOrders.update(
-          ctx.actor,
-          id,
-          withoutUndefined(changes),
-        ),
-      ),
-    ),
+    .mutation(async ({ ctx, input: { id, ...changes } }) => {
+      const workOrder = await ctx.services.workOrders.update(
+        ctx.actor,
+        id,
+        changes,
+      );
+
+      return {
+        ...workOrder,
+        permissions: getWorkOrderPermissions(ctx.actor, workOrder),
+      };
+    }),
 
   delete: authedProcedure
     .input(workOrderIdInputSchema)

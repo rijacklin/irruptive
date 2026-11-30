@@ -1,9 +1,10 @@
+import { testId } from "../../test/ids.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Comment, WorkOrder } from "@irruptive/database";
 import { createTestApp } from "../../test/create-test-app.js";
 
-const workOrderId = "6efd02fb-37ae-4685-b0c8-d7408afbf3b3";
-const userId = "234173b3-13a5-43c8-baf7-bf06640cf7fd";
+const workOrderId = testId.workOrder("6efd02fb-37ae-4685-b0c8-d7408afbf3b3");
+const userId = testId.user("234173b3-13a5-43c8-baf7-bf06640cf7fd");
 
 const workOrder: WorkOrder = {
   id: workOrderId,
@@ -19,7 +20,7 @@ const workOrder: WorkOrder = {
 };
 
 const comment: Comment = {
-  id: "8e33a153-d529-4e22-829e-e83d4f313d38",
+  id: testId.comment("8e33a153-d529-4e22-829e-e83d4f313d38"),
   workOrderId,
   userId,
   body: "The drive bearing is visibly worn.",
@@ -72,7 +73,9 @@ describe("comment.create", () => {
 
     await expect(
       caller.comment.create({ workOrderId, body: comment.body }),
-    ).rejects.toMatchObject({ appCode: "WORK_ORDER_NOT_FOUND" });
+    ).rejects.toMatchObject({
+      cause: expect.objectContaining({ code: "WORK_ORDER_NOT_FOUND" }),
+    });
     expect(commentStore.create).not.toHaveBeenCalled();
   });
 });
@@ -94,7 +97,7 @@ describe("comment.list", () => {
     vi.mocked(store.findById).mockResolvedValue(null);
 
     await expect(caller.comment.list({ workOrderId })).rejects.toMatchObject({
-      appCode: "WORK_ORDER_NOT_FOUND",
+      cause: expect.objectContaining({ code: "WORK_ORDER_NOT_FOUND" }),
     });
     expect(commentStore.listByWorkOrderId).not.toHaveBeenCalled();
   });

@@ -1,3 +1,5 @@
+import type { AuthorizationActor } from "../authorization/work-order-authorization.js";
+import { testId } from "../test/ids.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   Comment,
@@ -11,11 +13,11 @@ import {
   type ActivityEventStore,
 } from "./work-order-activity-service.js";
 
-const workOrderId = "6efd02fb-37ae-4685-b0c8-d7408afbf3b3";
-const actor = {
-  id: "234173b3-13a5-43c8-baf7-bf06640cf7fd",
+const workOrderId = testId.workOrder("6efd02fb-37ae-4685-b0c8-d7408afbf3b3");
+const actor: AuthorizationActor = {
+  id: testId.user("234173b3-13a5-43c8-baf7-bf06640cf7fd"),
   role: "requester",
-} as const;
+};
 
 const workOrder: WorkOrder = {
   id: workOrderId,
@@ -24,7 +26,7 @@ const workOrder: WorkOrder = {
   status: "open",
   priority: "medium",
   category: null,
-  createdBy: "234173b3-13a5-43c8-baf7-bf06640cf7fd",
+  createdBy: testId.user("234173b3-13a5-43c8-baf7-bf06640cf7fd"),
   assignedTo: null,
   createdAt: new Date("2026-08-16T12:00:00.000Z"),
   updatedAt: new Date("2026-08-16T12:00:00.000Z"),
@@ -45,14 +47,14 @@ describe("WorkOrderActivityService", () => {
 
   it("combines comments and events chronologically", async () => {
     const event: WorkOrderEvent = {
-      id: "10000000-0000-4000-8000-000000000000",
+      id: testId.event("10000000-0000-4000-8000-000000000000"),
       workOrderId,
       eventType: "work_order_created",
       eventData: { status: "open" },
       createdAt: new Date("2026-08-16T12:00:00.000Z"),
     };
     const comment: Comment = {
-      id: "20000000-0000-4000-8000-000000000000",
+      id: testId.comment("20000000-0000-4000-8000-000000000000"),
       workOrderId,
       userId: workOrder.createdBy,
       body: "Inspection has started.",
@@ -72,7 +74,7 @@ describe("WorkOrderActivityService", () => {
     vi.mocked(workOrders.findById).mockResolvedValue(null);
 
     await expect(service.list(actor, workOrderId)).rejects.toMatchObject({
-      appCode: "WORK_ORDER_NOT_FOUND",
+      code: "WORK_ORDER_NOT_FOUND",
     });
     expect(comments.listByWorkOrderId).not.toHaveBeenCalled();
     expect(events.listByWorkOrderId).not.toHaveBeenCalled();
@@ -83,12 +85,15 @@ describe("WorkOrderActivityService", () => {
 
     await expect(
       service.list(
-        { id: "11111111-1111-4111-8111-111111111111", role: "requester" },
+        {
+          id: testId.user("11111111-1111-4111-8111-111111111111"),
+          role: "requester",
+        },
         workOrderId,
       ),
     ).rejects.toMatchObject({
-      appCode: "AUTHORIZATION_DENIED",
-      code: "FORBIDDEN",
+      code: "AUTHORIZATION_DENIED",
+      kind: "forbidden",
     });
     expect(comments.listByWorkOrderId).not.toHaveBeenCalled();
     expect(events.listByWorkOrderId).not.toHaveBeenCalled();

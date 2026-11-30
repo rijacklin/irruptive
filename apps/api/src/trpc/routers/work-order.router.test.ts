@@ -1,10 +1,12 @@
+import { testId } from "../../test/ids.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { workOrderStatuses } from "@irruptive/shared";
 import type { WorkOrder } from "@irruptive/database";
 import { createTestApp } from "../../test/create-test-app.js";
 import { expectValidationError } from "../../test/expect-validation-error.js";
 
-const workOrderId = "6efd02fb-37ae-4685-b0c8-d7408afbf3b3";
-const createdBy = "234173b3-13a5-43c8-baf7-bf06640cf7fd";
+const workOrderId = testId.workOrder("6efd02fb-37ae-4685-b0c8-d7408afbf3b3");
+const createdBy = testId.user("234173b3-13a5-43c8-baf7-bf06640cf7fd");
 
 const workOrder: WorkOrder = {
   id: workOrderId,
@@ -89,9 +91,7 @@ const invalidPaginationCases = [
   validationCase("limit above maximum", { limit: 101 }, "limit"),
   validationCase("fractional limit", { limit: 1.5 }, "limit"),
   validationCase("non-numeric limit", { limit: "abc" }, "limit"),
-  validationCase("negative offset", { offset: -1 }, "offset"),
-  validationCase("fractional offset", { offset: 1.5 }, "offset"),
-  validationCase("non-numeric offset", { offset: "abc" }, "offset"),
+  validationCase("malformed cursor", { cursor: "not-a-uuid" }, "cursor"),
 ];
 
 afterEach(() => {
@@ -145,9 +145,18 @@ describe("workOrder.byId", () => {
     const { caller, store } = createTestApp();
     vi.mocked(store.findById).mockResolvedValue(workOrder);
 
-    await expect(caller.workOrder.byId({ id: workOrderId })).resolves.toEqual(
-      workOrder,
-    );
+    await expect(caller.workOrder.byId({ id: workOrderId })).resolves.toEqual({
+      ...workOrder,
+      permissions: {
+        allowedStatuses: [...workOrderStatuses],
+        canReprioritize: true,
+        canEditCategory: true,
+        canAssign: true,
+        canComment: true,
+        canDelete: true,
+        canRequestAnalysis: true,
+      },
+    });
     expect(store.findById).toHaveBeenCalledWith(workOrderId);
   });
 
@@ -169,7 +178,7 @@ describe("workOrder.byId", () => {
       caller.workOrder.byId({ id: workOrderId }),
     ).rejects.toMatchObject({
       code: "NOT_FOUND",
-      appCode: "WORK_ORDER_NOT_FOUND",
+      cause: expect.objectContaining({ code: "WORK_ORDER_NOT_FOUND" }),
       message: `Work order ${workOrderId} does not exist.`,
     });
   });
@@ -178,26 +187,40 @@ describe("workOrder.byId", () => {
 describe("workOrder.list", () => {
   it("uses default pagination", async () => {
     const { caller, store } = createTestApp();
-    vi.mocked(store.list).mockResolvedValue([]);
+    vi.mocked(store.list).mockResolvedValue({ items: [], nextCursor: null });
 
     await expect(caller.workOrder.list({})).resolves.toEqual({
       items: [],
-      pagination: { limit: 20, offset: 0 },
+      nextCursor: null,
     });
-    expect(store.list).toHaveBeenCalledWith({ limit: 20, offset: 0 });
+    expect(store.list).toHaveBeenCalledWith({ limit: 20 });
   });
 
-  it("uses requested pagination", async () => {
+  it("passes the page size and cursor through", async () => {
     const { caller, store } = createTestApp();
-    vi.mocked(store.list).mockResolvedValue([workOrder]);
+    const page = { items: [workOrder], nextCursor: workOrderId };
+    vi.mocked(store.list).mockResolvedValue(page);
 
     await expect(
-      caller.workOrder.list({ limit: 10, offset: 20 }),
-    ).resolves.toEqual({
-      items: [workOrder],
-      pagination: { limit: 10, offset: 20 },
+      caller.workOrder.list({ limit: 10, cursor: workOrderId }),
+    ).resolves.toEqual(page);
+    expect(store.list).toHaveBeenCalledWith({
+      limit: 10,
+      cursor: workOrderId,
     });
-    expect(store.list).toHaveBeenCalledWith({ limit: 10, offset: 20 });
+  });
+
+  it("accepts the input shape tRPC infinite queries send", async () => {
+    const { caller, store } = createTestApp();
+    vi.mocked(store.list).mockResolvedValue({ items: [], nextCursor: null });
+
+    await caller.workOrder.list({
+      limit: 20,
+      cursor: null,
+      direction: "forward",
+    });
+
+    expect(store.list).toHaveBeenCalledWith({ limit: 20, cursor: null });
   });
 
   it.for(invalidPaginationCases)(
@@ -242,7 +265,7 @@ describe("workOrder.update", () => {
         status: "in_progress",
         priority: "critical",
       }),
-    ).resolves.toEqual(updated);
+    ).resolves.toMatchObject(updated);
 
     expect(store.update).toHaveBeenCalledWith(workOrderId, {
       status: "in_progress",
@@ -261,7 +284,7 @@ describe("workOrder.update", () => {
 
   it("assigns an eligible technician", async () => {
     const { caller, store, userStore } = createTestApp();
-    const assignedTo = "98bbd3ae-d7ab-46f4-b348-9f51b65fbadc";
+    const assignedTo = testId.user("98bbd3ae-d7ab-46f4-b348-9f51b65fbadc");
 
     vi.mocked(store.findById).mockResolvedValue(workOrder);
     vi.mocked(userStore.findAssignableById).mockResolvedValue({
@@ -284,7 +307,7 @@ describe("workOrder.update", () => {
 
   it("rejects an ineligible assignee", async () => {
     const { caller, store, userStore } = createTestApp();
-    const assignedTo = "98bbd3ae-d7ab-46f4-b348-9f51b65fbadc";
+    const assignedTo = testId.user("98bbd3ae-d7ab-46f4-b348-9f51b65fbadc");
     vi.mocked(store.findById).mockResolvedValue(workOrder);
     vi.mocked(userStore.findAssignableById).mockResolvedValue(null);
 
@@ -292,7 +315,7 @@ describe("workOrder.update", () => {
       caller.workOrder.update({ id: workOrderId, assignedTo }),
     ).rejects.toMatchObject({
       code: "UNPROCESSABLE_CONTENT",
-      appCode: "ASSIGNEE_NOT_ELIGIBLE",
+      cause: expect.objectContaining({ code: "ASSIGNEE_NOT_ELIGIBLE" }),
     });
     expect(store.update).not.toHaveBeenCalled();
   });
@@ -312,7 +335,9 @@ describe("workOrder.update", () => {
 
     await expect(
       caller.workOrder.update({ id: workOrderId, priority: "critical" }),
-    ).rejects.toMatchObject({ appCode: "WORK_ORDER_NOT_FOUND" });
+    ).rejects.toMatchObject({
+      cause: expect.objectContaining({ code: "WORK_ORDER_NOT_FOUND" }),
+    });
   });
 
   it.for(invalidUpdateCases)(
@@ -324,7 +349,7 @@ describe("workOrder.update", () => {
         caller.workOrder.update({
           id: workOrderId,
           ...(input as object),
-        } as never),
+        }),
         expectedPath,
       );
       expect(store.update).not.toHaveBeenCalled();
@@ -360,7 +385,9 @@ describe("workOrder.delete", () => {
 
     await expect(
       caller.workOrder.delete({ id: workOrderId }),
-    ).rejects.toMatchObject({ appCode: "WORK_ORDER_NOT_FOUND" });
+    ).rejects.toMatchObject({
+      cause: expect.objectContaining({ code: "WORK_ORDER_NOT_FOUND" }),
+    });
   });
 });
 
@@ -370,8 +397,51 @@ describe("authentication", () => {
 
     await expect(caller.workOrder.list({})).rejects.toMatchObject({
       code: "UNAUTHORIZED",
-      appCode: "AUTHENTICATION_REQUIRED",
+      cause: expect.objectContaining({ code: "AUTHENTICATION_REQUIRED" }),
     });
     expect(store.list).not.toHaveBeenCalled();
+  });
+});
+
+describe("workOrder permissions", () => {
+  it("returns the permissions a requester has on their own work order", async () => {
+    const { caller, store } = createTestApp({
+      id: createdBy,
+      role: "requester",
+    });
+    vi.mocked(store.findById).mockResolvedValue(workOrder);
+
+    const result = await caller.workOrder.byId({ id: workOrderId });
+
+    expect(result.permissions).toEqual({
+      allowedStatuses: [],
+      canReprioritize: false,
+      canEditCategory: false,
+      canAssign: false,
+      canComment: true,
+      canDelete: false,
+      canRequestAnalysis: false,
+    });
+  });
+
+  it("limits an assigned technician to work statuses", async () => {
+    const technicianId = testId.user("98bbd3ae-d7ab-46f4-b348-9f51b65fbadc");
+    const { caller, store } = createTestApp({
+      id: technicianId,
+      role: "technician",
+    });
+    vi.mocked(store.findById).mockResolvedValue({
+      ...workOrder,
+      assignedTo: technicianId,
+    });
+
+    const result = await caller.workOrder.byId({ id: workOrderId });
+
+    expect(result.permissions).toMatchObject({
+      allowedStatuses: ["in_progress", "blocked", "resolved"],
+      canReprioritize: false,
+      canAssign: false,
+      canRequestAnalysis: true,
+    });
   });
 });

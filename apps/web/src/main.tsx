@@ -1,13 +1,20 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
 import { ThemeProvider } from "@/components/theme-provider";
+import { createQueryClient } from "@/lib/query-client";
 import { TRPCProvider, createTrpcClient } from "@/lib/trpc";
 import { App } from "./App";
 import "./styles.css";
 
-const queryClient = new QueryClient();
+const queryClient = createQueryClient({
+  onUnauthenticated: () => {
+    if (window.location.pathname !== "/login") {
+      window.location.assign("/login");
+    }
+  },
+});
 const trpcClient = createTrpcClient();
 
 const rootElement = document.getElementById("root");

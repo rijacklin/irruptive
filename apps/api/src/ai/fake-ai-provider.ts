@@ -11,14 +11,12 @@ export class FakeAIProvider implements AIProvider {
   readonly provider = "fake";
   readonly model = "deterministic-v1";
 
-  async analyzeWorkOrder(
-    input: AnalyzeWorkOrderInput,
-  ): Promise<AIAnalysisResult> {
-    return {
+  analyzeWorkOrder(input: AnalyzeWorkOrderInput): Promise<AIAnalysisResult> {
+    return Promise.resolve({
       summary: `Triage requested for: ${input.title}`,
       suggestedCategory: null,
       suggestedPriority: "medium",
       suggestedActions: ["Review the reported symptoms", "Inspect the asset"],
-    };
+    });
   }
 }

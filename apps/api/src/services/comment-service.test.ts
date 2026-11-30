@@ -1,3 +1,4 @@
+import { testId } from "../test/ids.js";
 import type {
   Comment,
   CreateCommentInput,
@@ -14,11 +15,11 @@ describe("CommentService", () => {
   let service: CommentService;
 
   const actor: AuthorizationActor = {
-    id: "5b8e1aae-cb0d-48c7-a76e-47bb04e65972",
+    id: testId.user("5b8e1aae-cb0d-48c7-a76e-47bb04e65972"),
     role: "requester",
   };
   const workOrder: WorkOrder = {
-    id: "6efd02fb-37ae-4685-b0c8-d7408afbf3b3",
+    id: testId.workOrder("6efd02fb-37ae-4685-b0c8-d7408afbf3b3"),
     title: "Conveyor intermittently stopping",
     description: "Operator reports grinding before shutdown.",
     status: "open",
@@ -34,7 +35,7 @@ describe("CommentService", () => {
     body: "The drive bearing is visibly worn.",
   };
   const comment: Comment = {
-    id: "f2788448-c88d-4e9a-9efe-d98150acc457",
+    id: testId.comment("f2788448-c88d-4e9a-9efe-d98150acc457"),
     ...input,
     userId: actor.id,
     createdAt: new Date("2026-08-16T14:05:00.000Z"),
@@ -62,12 +63,15 @@ describe("CommentService", () => {
 
     await expect(
       service.create(
-        { id: "11111111-1111-4111-8111-111111111111", role: "requester" },
+        {
+          id: testId.user("11111111-1111-4111-8111-111111111111"),
+          role: "requester",
+        },
         input,
       ),
     ).rejects.toMatchObject({
-      appCode: "AUTHORIZATION_DENIED",
-      code: "FORBIDDEN",
+      code: "AUTHORIZATION_DENIED",
+      kind: "forbidden",
     });
     expect(comments.create).not.toHaveBeenCalled();
   });
@@ -76,7 +80,7 @@ describe("CommentService", () => {
     vi.mocked(workOrders.findById).mockResolvedValue(null);
 
     await expect(service.create(actor, input)).rejects.toMatchObject({
-      appCode: "WORK_ORDER_NOT_FOUND",
+      code: "WORK_ORDER_NOT_FOUND",
     });
   });
 
@@ -92,7 +96,7 @@ describe("CommentService", () => {
     vi.mocked(workOrders.findById).mockResolvedValue(null);
 
     await expect(service.list(actor, workOrder.id)).rejects.toMatchObject({
-      appCode: "WORK_ORDER_NOT_FOUND",
+      code: "WORK_ORDER_NOT_FOUND",
     });
     expect(comments.listByWorkOrderId).not.toHaveBeenCalled();
   });

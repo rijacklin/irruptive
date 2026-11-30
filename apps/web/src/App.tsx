@@ -36,7 +36,7 @@ export function App() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={signOut}
+                  onClick={() => void signOut()}
                 >
                   Sign out
                 </Button>

@@ -1,3 +1,4 @@
+import { testId } from "../test/ids.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AIAnalysis,
@@ -13,15 +14,15 @@ import {
 } from "./ai-analysis-service.js";
 
 const requester: AuthorizationActor = {
-  id: "234173b3-13a5-43c8-baf7-bf06640cf7fd",
+  id: testId.user("234173b3-13a5-43c8-baf7-bf06640cf7fd"),
   role: "requester",
 };
 const supervisor: AuthorizationActor = {
-  id: "55555555-5555-4555-8555-555555555555",
+  id: testId.user("55555555-5555-4555-8555-555555555555"),
   role: "supervisor",
 };
 const workOrder: WorkOrder = {
-  id: "6efd02fb-37ae-4685-b0c8-d7408afbf3b3",
+  id: testId.workOrder("6efd02fb-37ae-4685-b0c8-d7408afbf3b3"),
   title: "Inspect conveyor",
   description: "Grinding noise before shutdown.",
   status: "open",
@@ -33,7 +34,7 @@ const workOrder: WorkOrder = {
   updatedAt: new Date("2026-08-16T12:00:00.000Z"),
 };
 const stored: AIAnalysis = {
-  id: "1f11c5bb-f8ad-4357-a2a8-68f6567711a8",
+  id: testId.analysis("1f11c5bb-f8ad-4357-a2a8-68f6567711a8"),
   workOrderId: workOrder.id,
   provider: "fake",
   model: "test-v1",
@@ -102,7 +103,7 @@ describe("AIAnalysisService", () => {
     await expect(
       service.generate(requester, workOrder.id),
     ).rejects.toMatchObject({
-      appCode: "AUTHORIZATION_DENIED",
+      code: "AUTHORIZATION_DENIED",
     });
     expect(provider.analyzeWorkOrder).not.toHaveBeenCalled();
   });
@@ -111,13 +112,13 @@ describe("AIAnalysisService", () => {
     const service = new AIAnalysisService(workOrders, analyses, provider);
     const otherRequester = {
       ...requester,
-      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      id: testId.user("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
     };
 
     await expect(
       service.getLatest(otherRequester, workOrder.id),
     ).rejects.toMatchObject({
-      appCode: "AUTHORIZATION_DENIED",
+      code: "AUTHORIZATION_DENIED",
     });
     expect(analyses.findLatestByWorkOrderId).not.toHaveBeenCalled();
   });
@@ -131,12 +132,12 @@ describe("AIAnalysisService", () => {
     await expect(
       service.generate(supervisor, workOrder.id),
     ).rejects.toMatchObject({
-      appCode: "AI_PROVIDER_TIMEOUT",
+      code: "AI_PROVIDER_TIMEOUT",
     });
     await expect(
       service.generate(supervisor, workOrder.id),
     ).rejects.toMatchObject({
-      appCode: "AI_PROVIDER_INVALID_OUTPUT",
+      code: "AI_PROVIDER_INVALID_OUTPUT",
     });
     expect(analyses.create).not.toHaveBeenCalled();
   });
@@ -148,7 +149,7 @@ describe("AIAnalysisService", () => {
     await expect(
       service.generate(supervisor, workOrder.id),
     ).rejects.toMatchObject({
-      appCode: "WORK_ORDER_NOT_FOUND",
+      code: "WORK_ORDER_NOT_FOUND",
     });
     expect(provider.analyzeWorkOrder).not.toHaveBeenCalled();
   });
@@ -159,8 +160,8 @@ describe("AIAnalysisService", () => {
     await expect(
       service.generate(supervisor, workOrder.id),
     ).rejects.toMatchObject({
-      appCode: "AI_PROVIDER_UNAVAILABLE",
-      code: "SERVICE_UNAVAILABLE",
+      code: "AI_PROVIDER_UNAVAILABLE",
+      kind: "unavailable",
     });
   });
 });

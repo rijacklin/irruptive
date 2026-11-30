@@ -48,12 +48,12 @@ describe("OpenAIProvider failure classification", () => {
       apiKey: "test-key",
       model: "test-model",
       timeoutMs: 1,
-      fetch: vi.fn(
+      fetch: vi.fn<typeof fetch>(
         (_url, init) =>
           new Promise<Response>((_resolve, reject) => {
-            init?.signal?.addEventListener("abort", () =>
-              reject(new DOMException("Aborted", "AbortError")),
-            );
+            init?.signal?.addEventListener("abort", () => {
+              reject(new DOMException("Aborted", "AbortError"));
+            });
           }),
       ),
     });

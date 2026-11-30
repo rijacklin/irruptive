@@ -1,3 +1,4 @@
+import { testId } from "../test/ids.js";
 import { describe, expect, it } from "vitest";
 import type { WorkOrder } from "@irruptive/database";
 import type { UserRole } from "@irruptive/shared";
@@ -9,11 +10,11 @@ import {
   type AuthorizationActor,
 } from "./work-order-authorization.js";
 
-const requesterId = "11111111-1111-4111-8111-111111111111";
-const technicianId = "22222222-2222-4222-8222-222222222222";
+const requesterId = testId.user("11111111-1111-4111-8111-111111111111");
+const technicianId = testId.user("22222222-2222-4222-8222-222222222222");
 
 const workOrder: WorkOrder = {
-  id: "6efd02fb-37ae-4685-b0c8-d7408afbf3b3",
+  id: testId.workOrder("6efd02fb-37ae-4685-b0c8-d7408afbf3b3"),
   title: "Inspect conveyor",
   description: "Inspect the conveyor drive assembly.",
   status: "assigned",
@@ -26,7 +27,7 @@ const workOrder: WorkOrder = {
 };
 
 function actor(id: string, role: UserRole): AuthorizationActor {
-  return { id, role };
+  return { id: testId.user(id), role };
 }
 
 describe("work-order authorization", () => {

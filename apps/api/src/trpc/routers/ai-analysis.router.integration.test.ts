@@ -14,6 +14,7 @@ import type { AIProvider } from "../../ai/ai-provider.js";
 import type { AuthorizationActor } from "../../authorization/work-order-authorization.js";
 import { createIntegrationTestApp } from "../../test/create-integration-test-app.js";
 import { trpcMutation, trpcQuery } from "../../test/trpc-http.js";
+import { testId } from "../../test/ids.js";
 import type { RouterOutputs } from "../router.js";
 
 const provider: AIProvider = {
@@ -37,7 +38,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  await pool.end();
+  await testApp.close();
 });
 
 async function createFixture(role: AuthorizationActor["role"] = "supervisor") {
@@ -57,7 +58,7 @@ async function createFixture(role: AuthorizationActor["role"] = "supervisor") {
       userId,
     ],
   );
-  const actor = { id: userId, role } satisfies AuthorizationActor;
+  const actor: AuthorizationActor = { id: testId.user(userId), role };
   testApp.setActor(actor);
   return { actor, workOrderId };
 }

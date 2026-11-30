@@ -1,3 +1,4 @@
+import { testId } from "@/test/ids";
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, render, screen } from "@testing-library/react";
@@ -7,14 +8,14 @@ import type { RouterOutputs } from "@/lib/trpc";
 
 import { WorkOrderTable } from "./work-order-table";
 
-const workOrder: RouterOutputs["workOrder"]["byId"] = {
-  id: "6efd02fb-37ae-4685-b0c8-d7408afbf3b3",
+const workOrder: RouterOutputs["workOrder"]["list"]["items"][number] = {
+  id: testId.workOrder("6efd02fb-37ae-4685-b0c8-d7408afbf3b3"),
   title: "Conveyor intermittently stopping",
   description: "Operator reports a grinding noise before shutdown.",
   status: "open",
   priority: "high",
   category: "Mechanical",
-  createdBy: "11111111-1111-4111-8111-111111111111",
+  createdBy: testId.user("11111111-1111-4111-8111-111111111111"),
   assignedTo: null,
   createdAt: new Date("2026-08-14T12:00:00.000Z"),
   updatedAt: new Date("2026-08-14T12:00:00.000Z"),

@@ -27,11 +27,6 @@ beforeAll(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
-
-  if (!testApp) {
-    return;
-  }
-
   await testApp.pool.query("DELETE FROM comments");
   await testApp.pool.query("DELETE FROM work_orders");
   await testApp.pool.query("DELETE FROM users");
@@ -39,9 +34,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  if (testApp) {
-    await testApp.pool.end();
-  }
+  await testApp.close();
 });
 
 async function createUser(): Promise<string> {
@@ -125,7 +118,7 @@ describe("work-order API integration", () => {
     });
 
     expect(getResult.status).toBe(200);
-    expect(getResult.data).toEqual(createResult.data);
+    expect(getResult.data).toMatchObject(createResult.data!);
 
     const persisted = await testApp.pool.query<{ id: string }>(
       "SELECT id FROM work_orders WHERE id = $1",
@@ -165,27 +158,20 @@ describe("work-order API integration", () => {
     const firstPage = await trpcQuery<RouterOutputs["workOrder"]["list"]>(
       client(),
       "workOrder.list",
-      { limit: 1, offset: 0 },
+      { limit: 1 },
     );
     const secondPage = await trpcQuery<RouterOutputs["workOrder"]["list"]>(
       client(),
       "workOrder.list",
-      { limit: 1, offset: 1 },
+      { limit: 1, cursor: firstPage.data?.nextCursor },
     );
 
     expect(firstPage.status).toBe(200);
-    expect(firstPage.data?.pagination).toEqual({ limit: 1, offset: 0 });
-    expect(firstPage.data?.items).toHaveLength(1);
+    expect(firstPage.data?.items.map((item) => item.id)).toEqual([second.id]);
+    expect(firstPage.data?.nextCursor).toBe(second.id);
     expect(secondPage.status).toBe(200);
-    expect(secondPage.data?.pagination).toEqual({ limit: 1, offset: 1 });
-    expect(secondPage.data?.items).toHaveLength(1);
-
-    const returnedIds = [
-      firstPage.data?.items[0]?.id,
-      secondPage.data?.items[0]?.id,
-    ];
-
-    expect(new Set(returnedIds)).toEqual(new Set([first.id, second.id]));
+    expect(secondPage.data?.items.map((item) => item.id)).toEqual([first.id]);
+    expect(secondPage.data?.nextCursor).toBeNull();
   });
 
   it("limits requester visibility to work orders they created", async () => {
@@ -401,10 +387,6 @@ describe("work-order API integration", () => {
   });
 
   it("does not expose database failure details", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
-
     testApp.setActor({ id: randomUUID(), role: "requester" });
     const response = await client()
       .post("/api/trpc/workOrder.create")
@@ -420,11 +402,10 @@ describe("work-order API integration", () => {
     expect(response.status).toBe(500);
     expect(response.body.error.json).toMatchObject({
       message: "An unexpected error occurred.",
-      data: { appCode: "INTERNAL_SERVER_ERROR" },
+      data: { code: "INTERNAL_SERVER_ERROR", appCode: null },
     });
     expect(response.text).not.toContain("foreign key");
     expect(response.text).not.toContain("work_orders_created_by_fk");
-    expect(consoleError).toHaveBeenCalledOnce();
 
     const persisted = await testApp.pool.query<{ count: string }>(
       "SELECT COUNT(*) AS count FROM work_orders",

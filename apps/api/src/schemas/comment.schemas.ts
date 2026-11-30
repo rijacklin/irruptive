@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { workOrderIdSchema } from "./work-order.schemas.js";
+import { workOrderIdSchema } from "@irruptive/shared";
 
 export const createCommentSchema = z
   .object({

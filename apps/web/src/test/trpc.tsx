@@ -1,9 +1,14 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TRPCClientError, createTRPCClient, type TRPCLink } from "@trpc/client";
+import {
+  TRPCClientError,
+  createTRPCClient,
+  routerType,
+  type TRPCLink,
+} from "@trpc/client";
 import { observable } from "@trpc/server/observable";
 import type { AppRouter } from "@irruptive/api/trpc";
-import { TRPCProvider } from "@/lib/trpc";
+import { TRPCProvider, type ApiErrorCode } from "@/lib/trpc";
 
 /** Resolves a procedure call; receives the procedure input. */
 export type ProcedureHandler = (input: unknown) => unknown;
@@ -38,7 +43,9 @@ function handlerLink(handlers: ProcedureHandlers): TRPCLink<AppRouter> {
               observer.next({ result: { type: "data", data } });
               observer.complete();
             },
-            (cause: unknown) => observer.error(toClientError(cause)),
+            (cause: unknown) => {
+              observer.error(toClientError(cause));
+            },
           );
       });
 }
@@ -50,7 +57,7 @@ function handlerLink(handlers: ProcedureHandlers): TRPCLink<AppRouter> {
 export function trpcServerError(
   message: string,
   httpStatus: number,
-  appCode: string,
+  appCode: ApiErrorCode | null,
 ) {
   return TRPCClientError.from<AppRouter>({
     error: {
@@ -78,7 +85,8 @@ export function createTrpcTestProviders(handlers: ProcedureHandlers) {
       queries: { retry: false },
     },
   });
-  const trpcClient = createTRPCClient<AppRouter>({
+  const trpcClient = createTRPCClient({
+    router: routerType<AppRouter>(),
     links: [handlerLink(handlers)],
   });
 

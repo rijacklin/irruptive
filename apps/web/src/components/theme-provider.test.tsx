@@ -29,7 +29,12 @@ function ThemeControls() {
   return (
     <>
       <p>Current theme: {theme}</p>
-      <button type="button" onClick={() => setTheme("light")}>
+      <button
+        type="button"
+        onClick={() => {
+          setTheme("light");
+        }}
+      >
         Use light theme
       </button>
     </>

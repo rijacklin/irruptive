@@ -1,8 +1,10 @@
 import { useState, type SubmitEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { WorkOrderId } from "@irruptive/shared";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { useComments } from "@/hooks/use-comments";
 import { useCreateComment } from "@/hooks/use-create-comment";
+import { useTRPC } from "@/lib/trpc";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -10,11 +12,18 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
 });
 
 interface WorkOrderCommentsProps {
-  workOrderId: string;
+  workOrderId: WorkOrderId;
+  canComment: boolean;
 }
 
-export function WorkOrderComments({ workOrderId }: WorkOrderCommentsProps) {
-  const commentsQuery = useComments(workOrderId);
+export function WorkOrderComments({
+  workOrderId,
+  canComment,
+}: WorkOrderCommentsProps) {
+  const trpc = useTRPC();
+  const commentsQuery = useQuery(
+    trpc.comment.list.queryOptions({ workOrderId }),
+  );
   const createComment = useCreateComment();
   const [body, setBody] = useState("");
 
@@ -23,7 +32,11 @@ export function WorkOrderComments({ workOrderId }: WorkOrderCommentsProps) {
 
     createComment.mutate(
       { workOrderId, body: body.trim() },
-      { onSuccess: () => setBody("") },
+      {
+        onSuccess: () => {
+          setBody("");
+        },
+      },
     );
   }
 
@@ -81,38 +94,42 @@ export function WorkOrderComments({ workOrderId }: WorkOrderCommentsProps) {
         </ol>
       )}
 
-      <form className="mt-6 space-y-4 border-t pt-5" onSubmit={handleSubmit}>
-        <div className="space-y-2">
-          <label className="text-sm font-medium" htmlFor="comment-body">
-            Add a comment
-          </label>
-          <Textarea
-            id="comment-body"
-            name="body"
-            required
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-          />
-        </div>
+      {canComment ? (
+        <form className="mt-6 space-y-4 border-t pt-5" onSubmit={handleSubmit}>
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="comment-body">
+              Add a comment
+            </label>
+            <Textarea
+              id="comment-body"
+              name="body"
+              required
+              value={body}
+              onChange={(event) => {
+                setBody(event.target.value);
+              }}
+            />
+          </div>
 
-        {createComment.isError ? (
-          <p className="text-sm text-destructive" role="alert">
-            {createComment.error instanceof Error
-              ? createComment.error.message
-              : "Could not add comment."}
-          </p>
-        ) : null}
+          {createComment.isError ? (
+            <p className="text-sm text-destructive" role="alert">
+              {createComment.error instanceof Error
+                ? createComment.error.message
+                : "Could not add comment."}
+            </p>
+          ) : null}
 
-        {createComment.isSuccess ? (
-          <p className="text-sm text-muted-foreground" role="status">
-            Comment added.
-          </p>
-        ) : null}
+          {createComment.isSuccess ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              Comment added.
+            </p>
+          ) : null}
 
-        <Button type="submit" disabled={!canSubmit}>
-          {createComment.isPending ? "Adding…" : "Add comment"}
-        </Button>
-      </form>
+          <Button type="submit" disabled={!canSubmit}>
+            {createComment.isPending ? "Adding…" : "Add comment"}
+          </Button>
+        </form>
+      ) : null}
     </section>
   );
 }

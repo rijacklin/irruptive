@@ -1,7 +1,10 @@
-import type { WorkOrderActivityEventType } from "@irruptive/shared";
+import { useQuery } from "@tanstack/react-query";
+import type {
+  WorkOrderActivityEventType,
+  WorkOrderId,
+} from "@irruptive/shared";
 import { Button } from "@/components/ui/button";
-import { useWorkOrderActivity } from "@/hooks/use-work-order-activity";
-import type { RouterOutputs } from "@/lib/trpc";
+import { useTRPC, type RouterOutputs } from "@/lib/trpc";
 
 type ActivityItem = RouterOutputs["workOrderActivity"]["list"][number];
 
@@ -23,7 +26,15 @@ function formatValue(value: unknown): string {
     return "None";
   }
 
-  return typeof value === "string" ? value.replaceAll("_", " ") : String(value);
+  if (typeof value === "string") {
+    return value.replaceAll("_", " ");
+  }
+
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+
+  return JSON.stringify(value);
 }
 
 function describeEvent(item: Extract<ActivityItem, { kind: "event" }>) {
@@ -38,13 +49,16 @@ function describeEvent(item: Extract<ActivityItem, { kind: "event" }>) {
 }
 
 interface WorkOrderActivityTimelineProps {
-  workOrderId: string;
+  workOrderId: WorkOrderId;
 }
 
 export function WorkOrderActivityTimeline({
   workOrderId,
 }: WorkOrderActivityTimelineProps) {
-  const activityQuery = useWorkOrderActivity(workOrderId);
+  const trpc = useTRPC();
+  const activityQuery = useQuery(
+    trpc.workOrderActivity.list.queryOptions({ workOrderId }),
+  );
 
   return (
     <section

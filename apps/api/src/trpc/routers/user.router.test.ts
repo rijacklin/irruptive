@@ -1,9 +1,10 @@
+import { testId } from "../../test/ids.js";
 import { describe, expect, it, vi } from "vitest";
 import type { User } from "@irruptive/database";
 import { createTestApp } from "../../test/create-test-app.js";
 
 const technician: User = {
-  id: "98bbd3ae-d7ab-46f4-b348-9f51b65fbadc",
+  id: testId.user("98bbd3ae-d7ab-46f4-b348-9f51b65fbadc"),
   name: "Alex Technician",
   email: "alex@example.com",
   role: "technician",
@@ -32,7 +33,7 @@ describe("user.list", () => {
 
   it("rejects user-directory access for requesters", async () => {
     const { caller, userStore } = createTestApp({
-      id: "234173b3-13a5-43c8-baf7-bf06640cf7fd",
+      id: testId.user("234173b3-13a5-43c8-baf7-bf06640cf7fd"),
       role: "requester",
     });
 
@@ -40,7 +41,7 @@ describe("user.list", () => {
       caller.user.list({ role: "technician" }),
     ).rejects.toMatchObject({
       code: "FORBIDDEN",
-      appCode: "AUTHORIZATION_DENIED",
+      cause: expect.objectContaining({ code: "AUTHORIZATION_DENIED" }),
     });
     expect(userStore.list).not.toHaveBeenCalled();
   });

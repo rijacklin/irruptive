@@ -1,46 +1,23 @@
-import { useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
 import { WorkOrderTable } from "@/components/work-orders/work-order-table";
-import { useWorkOrders } from "@/hooks/use-work-orders";
+import { useTRPC } from "@/lib/trpc";
 
 const pageSize = 20;
 
 export function WorkOrderListPage() {
-  const [page, setPage] = useState(1);
-  const offset = (page - 1) * pageSize;
+  const trpc = useTRPC();
+  const workOrdersQuery = useInfiniteQuery(
+    trpc.workOrder.list.infiniteQueryOptions(
+      { limit: pageSize },
+      { getNextPageParam: (lastPage) => lastPage.nextCursor },
+    ),
+  );
 
-  const workOrdersQuery = useWorkOrders({
-    limit: pageSize,
-    offset,
-  });
-
-  const workOrders = workOrdersQuery.data?.items ?? [];
-  const canGoBack = page > 1;
-
-  // The API does not return a total count yet. A full page is the only
-  // indication that another page might exist.
-  const canGoForward = workOrders.length === pageSize;
-
-  function goToPreviousPage() {
-    if (canGoBack) {
-      setPage((currentPage) => currentPage - 1);
-    }
-  }
-
-  function goToNextPage() {
-    if (canGoForward) {
-      setPage((currentPage) => currentPage + 1);
-    }
-  }
+  const workOrders =
+    workOrdersQuery.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -72,9 +49,7 @@ export function WorkOrderListPage() {
           <div>
             <p className="font-medium">Could not load work orders</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {workOrdersQuery.error instanceof Error
-                ? workOrdersQuery.error.message
-                : "An unexpected error occurred."}
+              {workOrdersQuery.error.message}
             </p>
           </div>
 
@@ -89,7 +64,9 @@ export function WorkOrderListPage() {
       ) : (
         <>
           <div className="relative">
-            {workOrdersQuery.isFetching && !workOrdersQuery.isPending ? (
+            {workOrdersQuery.isFetching &&
+            !workOrdersQuery.isPending &&
+            !workOrdersQuery.isFetchingNextPage ? (
               <p className="absolute -top-5 right-0 text-xs text-muted-foreground">
                 Updating…
               </p>
@@ -101,54 +78,19 @@ export function WorkOrderListPage() {
             />
           </div>
 
-          <div className="flex flex-col items-center gap-2">
-            <Pagination>
-              <PaginationContent>
-                <PaginationItem>
-                  <PaginationPrevious
-                    href="#"
-                    aria-disabled={!canGoBack}
-                    className={
-                      canGoBack ? undefined : "pointer-events-none opacity-50"
-                    }
-                    onClick={(event) => {
-                      event.preventDefault();
-                      goToPreviousPage();
-                    }}
-                  />
-                </PaginationItem>
-
-                <PaginationItem>
-                  <span
-                    className="flex h-9 items-center px-3 text-sm"
-                    aria-current="page"
-                  >
-                    Page {page}
-                  </span>
-                </PaginationItem>
-
-                <PaginationItem>
-                  <PaginationNext
-                    href="#"
-                    aria-disabled={!canGoForward}
-                    className={
-                      canGoForward
-                        ? undefined
-                        : "pointer-events-none opacity-50"
-                    }
-                    onClick={(event) => {
-                      event.preventDefault();
-                      goToNextPage();
-                    }}
-                  />
-                </PaginationItem>
-              </PaginationContent>
-            </Pagination>
-
-            <p className="text-sm text-muted-foreground">
-              Showing up to {pageSize} work orders per page
-            </p>
-          </div>
+          {workOrdersQuery.hasNextPage ? (
+            <div className="flex justify-center">
+              <Button
+                variant="outline"
+                onClick={() => void workOrdersQuery.fetchNextPage()}
+                disabled={workOrdersQuery.isFetchingNextPage}
+              >
+                {workOrdersQuery.isFetchingNextPage
+                  ? "Loading…"
+                  : "Load more work orders"}
+              </Button>
+            </div>
+          ) : null}
         </>
       )}
     </main>

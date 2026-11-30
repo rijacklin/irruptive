@@ -3,11 +3,11 @@
 [![Node.js requirement][node-requirement]](https://nodejs.org/en/download)
 [![TypeScript][typescript]](https://www.typescriptlang.org/)
 
-| Package  | Irruptive                                                                               |
-| -------- | --------------------------------------------------------------------------------------- |
-| Source   | https://github.com/rijacklin/irruptive                                                  |
-| Stack    | TypeScript, React, Vite, TanStack Query, tRPC, Express, PostgreSQL, Better Auth, Vitest |
-| Keywords | work orders, AI, structured output, tRPC, API, authorization                            |
+| Package  | Irruptive                                                                                       |
+| -------- | ----------------------------------------------------------------------------------------------- |
+| Source   | https://github.com/rijacklin/irruptive                                                          |
+| Stack    | TypeScript, React, Vite, TanStack Query, tRPC, Express, PostgreSQL, Kysely, Better Auth, Vitest |
+| Keywords | work orders, AI, structured output, tRPC, API, authorization                                    |
 
 [node-requirement]: https://img.shields.io/badge/Node.js-22%2B-5FA04E
 [typescript]: https://img.shields.io/badge/TypeScript-5.9-3178C6
@@ -83,6 +83,33 @@ router's types (`@irruptive/api/trpc`), so procedure inputs and outputs are
 checked end to end without a hand-written contract package. Responses use the
 [superjson](https://github.com/flightcontrolhq/superjson) transformer, so dates
 arrive in the browser as `Date` objects.
+
+Expected failures carry a stable `appCode` (for example `WORK_ORDER_NOT_FOUND`
+or `AI_PROVIDER_TIMEOUT`) typed as a union on the client. Work-order responses
+include the caller's `permissions`, so the UI shows only the controls the server
+allows. Work-order lists use cursor pagination.
+
+### Database access
+
+Repositories use [Kysely](https://kysely.dev) over the existing `pg` pool. Row
+types in `packages/database/src/generated/database.ts` are generated from the
+migrated schema. After adding a migration, apply it and regenerate:
+
+```bash
+npm run db:migrate
+npm run db:codegen
+```
+
+`npm run codegen:verify -w @irruptive/database` fails if the generated types are
+out of date.
+
+### Logging
+
+The API writes structured JSON logs with [pino](https://getpino.io). Every tRPC
+call is logged with its request ID, procedure path, user ID, duration, and
+outcome; work-order content is never logged. Set `LOG_LEVEL` in `.env`. Logs are
+pretty-printed unless `NODE_ENV=production`. Responses include an
+`x-request-id` header to correlate client reports with server logs.
 
 ### Optional AI analysis
 

@@ -26,8 +26,20 @@ function getStoredTheme(): Theme {
   return isTheme(storedTheme) ? storedTheme : "system";
 }
 
+/**
+ * DOM types declare matchMedia as always present, but some environments
+ * (older embedded browsers, jsdom) omit it.
+ */
+function getDarkModeQuery(): MediaQueryList | undefined {
+  if (!("matchMedia" in window)) {
+    return undefined;
+  }
+
+  return window.matchMedia("(prefers-color-scheme: dark)");
+}
+
 function systemPrefersDark() {
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+  return getDarkModeQuery()?.matches ?? false;
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -35,7 +47,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [prefersDark, setPrefersDark] = useState(systemPrefersDark);
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const mediaQuery = getDarkModeQuery();
 
     if (mediaQuery === undefined) {
       return;
@@ -46,7 +58,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
 
     mediaQuery.addEventListener("change", handleChange);
-    return () => mediaQuery.removeEventListener("change", handleChange);
+    return () => {
+      mediaQuery.removeEventListener("change", handleChange);
+    };
   }, []);
 
   useEffect(() => {

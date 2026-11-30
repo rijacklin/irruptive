@@ -4,6 +4,7 @@ import type {
   WorkOrder,
   WorkOrderRepository,
 } from "@irruptive/database";
+import type { WorkOrderId } from "@irruptive/shared";
 import {
   AuthorizationDeniedError,
   WorkOrderNotFoundError,
@@ -15,7 +16,7 @@ import {
 
 export interface CommentStore {
   create(input: CreateCommentInput): Promise<Comment>;
-  listByWorkOrderId(workOrderId: string): Promise<Comment[]>;
+  listByWorkOrderId(workOrderId: WorkOrderId): Promise<Comment[]>;
 }
 
 export class CommentService {
@@ -31,7 +32,7 @@ export class CommentService {
    * @returns The matching work order.
    * @throws {@link WorkOrderNotFoundError} If the work order does not exist.
    */
-  private async findWorkOrder(workOrderId: string): Promise<WorkOrder> {
+  private async findWorkOrder(workOrderId: WorkOrderId): Promise<WorkOrder> {
     const workOrder = await this.workOrders.findById(workOrderId);
     if (!workOrder) {
       throw new WorkOrderNotFoundError(workOrderId);
@@ -72,7 +73,7 @@ export class CommentService {
    */
   async list(
     actor: AuthorizationActor,
-    workOrderId: string,
+    workOrderId: WorkOrderId,
   ): Promise<Comment[]> {
     const workOrder = await this.findWorkOrder(workOrderId);
     if (!canAccessWorkOrder(actor, workOrder, "view")) {

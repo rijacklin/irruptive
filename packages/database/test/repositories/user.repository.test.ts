@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { config } from "dotenv";
 import { Pool } from "pg";
-import { UserRepository } from "../../src/index.js";
+import { userIdSchema } from "@irruptive/shared";
+import { createDatabase, UserRepository } from "../../src/index.js";
 
 config({
   path: new URL("../../../../.env", import.meta.url),
@@ -16,7 +17,8 @@ if (!connectionString) {
 }
 
 const pool = new Pool({ connectionString });
-const repository = new UserRepository(pool);
+const db = createDatabase(pool);
+const repository = new UserRepository(db);
 
 beforeAll(async () => {
   await pool.query("select 1");
@@ -27,7 +29,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  await pool.end();
+  await db.destroy();
 });
 
 async function createUser(name: string, role: "requester" | "technician") {
@@ -41,7 +43,7 @@ async function createUser(name: string, role: "requester" | "technician") {
     [id, name, `${id}@example.com`, role],
   );
 
-  return id;
+  return userIdSchema.parse(id);
 }
 
 describe("UserRepository", () => {

@@ -26,7 +26,8 @@ function isTheme(value: string | null): value is Theme {
 
 export function ThemeSelector() {
   const { theme, setTheme } = useTheme();
-  const selectedTheme = themes.find((option) => option.value === theme)!;
+  const selectedTheme =
+    themes.find((option) => option.value === theme) ?? themes[0];
 
   return (
     <Select

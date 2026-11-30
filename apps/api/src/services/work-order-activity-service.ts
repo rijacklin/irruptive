@@ -3,6 +3,7 @@ import type {
   WorkOrderEvent,
   WorkOrderRepository,
 } from "@irruptive/database";
+import type { WorkOrderId } from "@irruptive/shared";
 import {
   AuthorizationDeniedError,
   WorkOrderNotFoundError,
@@ -17,11 +18,11 @@ export type WorkOrderActivityItem =
   | { kind: "comment"; comment: Comment };
 
 export interface ActivityCommentStore {
-  listByWorkOrderId(workOrderId: string): Promise<Comment[]>;
+  listByWorkOrderId(workOrderId: WorkOrderId): Promise<Comment[]>;
 }
 
 export interface ActivityEventStore {
-  listByWorkOrderId(workOrderId: string): Promise<WorkOrderEvent[]>;
+  listByWorkOrderId(workOrderId: WorkOrderId): Promise<WorkOrderEvent[]>;
 }
 
 export class WorkOrderActivityService {
@@ -42,7 +43,7 @@ export class WorkOrderActivityService {
    */
   async list(
     actor: AuthorizationActor,
-    workOrderId: string,
+    workOrderId: WorkOrderId,
   ): Promise<WorkOrderActivityItem[]> {
     const workOrder = await this.workOrders.findById(workOrderId);
 

@@ -1,0 +1,41 @@
+{
+  "dialect": "postgres",
+  "camelCase": true,
+  "envFile": "../../.env",
+  "url": "env(DATABASE_URL)",
+  "outFile": "./src/generated/database.ts",
+  "excludePattern": "{pgmigrations,auth_*}",
+  "customImports": {
+    "UserRole": "@irruptive/shared#UserRole",
+    "WorkOrderStatus": "@irruptive/shared#WorkOrderStatus",
+    "WorkOrderPriority": "@irruptive/shared#WorkOrderPriority",
+    "WorkOrderActivityEventType": "@irruptive/shared#WorkOrderActivityEventType",
+    "UserId": "@irruptive/shared#UserId",
+    "WorkOrderId": "@irruptive/shared#WorkOrderId",
+    "CommentId": "@irruptive/shared#CommentId",
+    "WorkOrderEventId": "@irruptive/shared#WorkOrderEventId",
+    "AIAnalysisId": "@irruptive/shared#AIAnalysisId"
+  },
+  "overrides": {
+    "columns": {
+      "users.id": "UserId",
+      "users.role": "Generated<UserRole>",
+      "work_orders.id": "Generated<WorkOrderId>",
+      "work_orders.status": "Generated<WorkOrderStatus>",
+      "work_orders.priority": "Generated<WorkOrderPriority>",
+      "work_orders.created_by": "UserId",
+      "work_orders.assigned_to": "UserId | null",
+      "comments.id": "Generated<CommentId>",
+      "comments.work_order_id": "WorkOrderId",
+      "comments.user_id": "UserId",
+      "work_order_events.id": "Generated<WorkOrderEventId>",
+      "work_order_events.work_order_id": "WorkOrderId",
+      "work_order_events.event_type": "WorkOrderActivityEventType",
+      "work_order_events.event_data": "ColumnType<Record<string, unknown>, string, string>",
+      "ai_analyses.id": "Generated<AIAnalysisId>",
+      "ai_analyses.work_order_id": "WorkOrderId",
+      "ai_analyses.suggested_priority": "WorkOrderPriority | null",
+      "ai_analyses.suggested_actions": "ColumnType<string[], string, string>"
+    }
+  }
+}

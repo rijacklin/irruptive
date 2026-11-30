@@ -1,8 +1,13 @@
 import type { UpdateWorkOrderInput, WorkOrder } from "@irruptive/database";
-import type { UserRole, WorkOrderStatus } from "@irruptive/shared";
+import {
+  workOrderStatuses,
+  type UserId,
+  type UserRole,
+  type WorkOrderStatus,
+} from "@irruptive/shared";
 
 export interface AuthorizationActor {
-  id: string;
+  id: UserId;
   role: UserRole;
 }
 
@@ -36,13 +41,23 @@ export function canCreateWorkOrder(actor: AuthorizationActor): boolean {
   );
 }
 
+/**
+ * Allows technicians, supervisors, and admins to request paid AI analysis.
+ *
+ * @param actor - The authenticated user requesting AI analysis.
+ * @returns Whether the user's role may request analysis.
+ */
+export function canRequestAIAnalysis(actor: AuthorizationActor): boolean {
+  return ["technician", "supervisor", "admin"].includes(actor.role);
+}
+
 export function canListUsers(actor: AuthorizationActor): boolean {
   return hasElevatedAccess(actor);
 }
 
 export function getWorkOrderListScope(actor: AuthorizationActor): {
-  createdBy?: string;
-  assignedTo?: string;
+  createdBy?: UserId;
+  assignedTo?: UserId;
 } {
   if (actor.role === "requester") {
     return { createdBy: actor.id };
@@ -119,4 +134,43 @@ export function canUpdateWorkOrder(
   }
 
   return checks.length > 0 && checks.every(Boolean);
+}
+
+/** What the actor may do with one work order; drives which controls the UI shows. */
+export interface WorkOrderPermissions {
+  /** Statuses the actor may move the work order to; empty when none. */
+  allowedStatuses: WorkOrderStatus[];
+  canReprioritize: boolean;
+  canEditCategory: boolean;
+  canAssign: boolean;
+  canComment: boolean;
+  canDelete: boolean;
+  canRequestAnalysis: boolean;
+}
+
+/**
+ * Evaluates every work-order policy for the actor, so clients never repeat
+ * authorization rules.
+ *
+ * @param actor - The authenticated user.
+ * @param workOrder - A work order the actor may view.
+ * @returns The actor's permissions for the work order.
+ */
+export function getWorkOrderPermissions(
+  actor: AuthorizationActor,
+  workOrder: WorkOrder,
+): WorkOrderPermissions {
+  return {
+    allowedStatuses: workOrderStatuses.filter((status) =>
+      canChangeWorkOrderStatus(actor, workOrder, status),
+    ),
+    canReprioritize: canAccessWorkOrder(actor, workOrder, "reprioritize"),
+    canEditCategory: canAccessWorkOrder(actor, workOrder, "edit_category"),
+    canAssign: canAccessWorkOrder(actor, workOrder, "assign"),
+    canComment: canAccessWorkOrder(actor, workOrder, "comment"),
+    canDelete: canAccessWorkOrder(actor, workOrder, "delete"),
+    canRequestAnalysis:
+      canAccessWorkOrder(actor, workOrder, "view") &&
+      canRequestAIAnalysis(actor),
+  };
 }

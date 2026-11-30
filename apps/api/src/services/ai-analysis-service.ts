@@ -4,8 +4,12 @@ import type {
   WorkOrder,
   WorkOrderRepository,
 } from "@irruptive/database";
-import type { AuthorizationActor } from "../authorization/work-order-authorization.js";
-import { canAccessWorkOrder } from "../authorization/work-order-authorization.js";
+import type { WorkOrderId } from "@irruptive/shared";
+import {
+  canAccessWorkOrder,
+  canRequestAIAnalysis,
+  type AuthorizationActor,
+} from "../authorization/work-order-authorization.js";
 import {
   AIProviderOutputError,
   AIProviderRateLimitError,
@@ -24,17 +28,7 @@ import {
 
 export interface AIAnalysisStore {
   create(input: CreateAIAnalysisInput): Promise<AIAnalysis>;
-  findLatestByWorkOrderId(workOrderId: string): Promise<AIAnalysis | null>;
-}
-
-/**
- * Allows technicians, supervisors, and admins to request AI analysis.
- *
- * @param actor - The authenticated user requesting AI analysis.
- * @returns Whether user has the required role.
- */
-export function canRequestAIAnalysis(actor: AuthorizationActor): boolean {
-  return ["technician", "supervisor", "admin"].includes(actor.role);
+  findLatestByWorkOrderId(workOrderId: WorkOrderId): Promise<AIAnalysis | null>;
 }
 
 export class AIAnalysisService {
@@ -60,7 +54,7 @@ export class AIAnalysisService {
    */
   async getLatest(
     actor: AuthorizationActor,
-    workOrderId: string,
+    workOrderId: WorkOrderId,
   ): Promise<AIAnalysis | null> {
     const workOrder = await this.findAccessible(actor, workOrderId);
     return this.analyses.findLatestByWorkOrderId(workOrder.id);
@@ -75,7 +69,7 @@ export class AIAnalysisService {
    */
   async generate(
     actor: AuthorizationActor,
-    workOrderId: string,
+    workOrderId: WorkOrderId,
   ): Promise<AIAnalysis> {
     const workOrder = await this.findAccessible(actor, workOrderId);
 
@@ -120,7 +114,7 @@ export class AIAnalysisService {
    */
   private async findAccessible(
     actor: AuthorizationActor,
-    workOrderId: string,
+    workOrderId: WorkOrderId,
   ): Promise<WorkOrder> {
     const workOrder = await this.workOrders.findById(workOrderId);
 
