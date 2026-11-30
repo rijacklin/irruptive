@@ -1,7 +1,9 @@
-/** defines the liveness probe response */
-export interface HealthResponse {
-  status: "ok";
-}
+/**
+ * Domain vocabulary shared by the browser and server.
+ *
+ * API request and response types are inferred from the tRPC router
+ * (`@irruptive/api/trpc`), so only runtime constants and their unions live here.
+ */
 
 export const userRoles = [
   "requester",
@@ -10,18 +12,6 @@ export const userRoles = [
   "admin",
 ] as const;
 export type UserRole = (typeof userRoles)[number];
-
-export interface UserResponse {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  createdAt: string;
-}
-
-export interface ListUsersResponse {
-  data: UserResponse[];
-}
 
 export const workOrderStatuses = [
   "open",
@@ -41,72 +31,6 @@ export const workOrderPriorities = [
 ] as const;
 export type WorkOrderPriority = (typeof workOrderPriorities)[number];
 
-export interface WorkOrderResponse {
-  id: string;
-  title: string;
-  description: string;
-  status: WorkOrderStatus;
-  priority: WorkOrderPriority;
-  category: string | null;
-  createdBy: string;
-  assignedTo: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ListWorkOrdersResponse {
-  data: WorkOrderResponse[];
-  pagination: {
-    limit: number;
-    offset: number;
-  };
-}
-
-export interface GetWorkOrderResponse {
-  data: WorkOrderResponse;
-}
-
-export interface CreateWorkOrderRequest {
-  title: string;
-  description: string;
-  priority?: WorkOrderPriority;
-  category?: string | null;
-}
-
-export interface CreateWorkOrderResponse {
-  data: WorkOrderResponse;
-}
-
-export interface UpdateWorkOrderRequest {
-  status?: WorkOrderStatus;
-  priority?: WorkOrderPriority;
-  assignedTo?: string | null;
-}
-
-export interface UpdateWorkOrderResponse {
-  data: WorkOrderResponse;
-}
-
-export interface CommentResponse {
-  id: string;
-  workOrderId: string;
-  userId: string;
-  body: string;
-  createdAt: string;
-}
-
-export interface ListCommentsResponse {
-  data: CommentResponse[];
-}
-
-export interface CreateCommentRequest {
-  body: string;
-}
-
-export interface CreateCommentResponse {
-  data: CommentResponse;
-}
-
 export const workOrderActivityEventTypes = [
   "work_order_created",
   "status_changed",
@@ -117,44 +41,3 @@ export const workOrderActivityEventTypes = [
 
 export type WorkOrderActivityEventType =
   (typeof workOrderActivityEventTypes)[number];
-
-export type WorkOrderActivityItemResponse =
-  | {
-      kind: "event";
-      id: string;
-      eventType: WorkOrderActivityEventType;
-      eventData: Record<string, unknown>;
-      createdAt: string;
-    }
-  | {
-      kind: "comment";
-      id: string;
-      userId: string;
-      body: string;
-      createdAt: string;
-    };
-
-export interface ListWorkOrderActivityResponse {
-  data: WorkOrderActivityItemResponse[];
-}
-
-export interface AIAnalysisResponse {
-  id: string;
-  workOrderId: string;
-  provider: string;
-  model: string;
-  promptVersion: string;
-  summary: string;
-  suggestedPriority: WorkOrderPriority | null;
-  suggestedCategory: string | null;
-  suggestedActions: string[];
-  createdAt: string;
-}
-
-export interface GetAIAnalysisResponse {
-  data: AIAnalysisResponse | null;
-}
-
-export interface CreateAIAnalysisResponse {
-  data: AIAnalysisResponse;
-}

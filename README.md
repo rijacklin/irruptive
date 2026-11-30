@@ -3,18 +3,18 @@
 [![Node.js requirement][node-requirement]](https://nodejs.org/en/download)
 [![TypeScript][typescript]](https://www.typescriptlang.org/)
 
-| Package  | Irruptive                                                                         |
-| -------- | --------------------------------------------------------------------------------- |
-| Source   | https://github.com/rijacklin/irruptive                                            |
-| Stack    | TypeScript, React, Vite, TanStack Query, Express, PostgreSQL, Better Auth, Vitest |
-| Keywords | work orders, AI, structured output, REST, API, authorization                      |
+| Package  | Irruptive                                                                               |
+| -------- | --------------------------------------------------------------------------------------- |
+| Source   | https://github.com/rijacklin/irruptive                                                  |
+| Stack    | TypeScript, React, Vite, TanStack Query, tRPC, Express, PostgreSQL, Better Auth, Vitest |
+| Keywords | work orders, AI, structured output, tRPC, API, authorization                            |
 
 [node-requirement]: https://img.shields.io/badge/Node.js-22%2B-5FA04E
 [typescript]: https://img.shields.io/badge/TypeScript-5.9-3178C6
 
 <br/>
 
-___________
+---
 
 > AI's sudden entry into the traditional work-order workflow
 
@@ -73,6 +73,16 @@ Liveness probe for the api exists at your api's configured address. For example,
 ```bash
 curl http://localhost:3000/health
 ```
+
+### API
+
+The application API is a [tRPC](https://trpc.io) router mounted at `/api/trpc`
+(`apps/api/src/trpc`). Every procedure requires a Better Auth session cookie;
+authentication itself lives at `/api/auth`. The React app imports only the
+router's types (`@irruptive/api/trpc`), so procedure inputs and outputs are
+checked end to end without a hand-written contract package. Responses use the
+[superjson](https://github.com/flightcontrolhq/superjson) transformer, so dates
+arrive in the browser as `Date` objects.
 
 ### Optional AI analysis
 
