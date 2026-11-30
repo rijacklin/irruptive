@@ -1,11 +1,11 @@
-import { retryQuery } from "./query-retry";
 import { useQuery } from "@tanstack/react-query";
-import { getWorkOrder } from "@/api/work-order";
+import { useTRPC } from "@/lib/trpc";
+import { retryQuery } from "./query-retry";
 
 export function useWorkOrder(id: string) {
-  return useQuery({
-    queryKey: ["work-orders", "detail", id],
-    queryFn: ({ signal }) => getWorkOrder(id, signal),
-    retry: retryQuery,
-  });
+  const trpc = useTRPC();
+
+  return useQuery(
+    trpc.workOrder.byId.queryOptions({ id }, { retry: retryQuery }),
+  );
 }

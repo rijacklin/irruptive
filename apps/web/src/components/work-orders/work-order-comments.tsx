@@ -15,14 +15,14 @@ interface WorkOrderCommentsProps {
 
 export function WorkOrderComments({ workOrderId }: WorkOrderCommentsProps) {
   const commentsQuery = useComments(workOrderId);
-  const createComment = useCreateComment(workOrderId);
+  const createComment = useCreateComment();
   const [body, setBody] = useState("");
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
     createComment.mutate(
-      { body: body.trim() },
+      { workOrderId, body: body.trim() },
       { onSuccess: () => setBody("") },
     );
   }
@@ -62,18 +62,18 @@ export function WorkOrderComments({ workOrderId }: WorkOrderCommentsProps) {
             Try again
           </Button>
         </div>
-      ) : commentsQuery.data.data.length === 0 ? (
+      ) : commentsQuery.data.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">No comments yet.</p>
       ) : (
         <ol className="mt-4 space-y-3">
-          {commentsQuery.data.data.map((comment) => (
+          {commentsQuery.data.map((comment) => (
             <li key={comment.id} className="rounded-md bg-muted/40 p-4">
               <p className="whitespace-pre-wrap leading-6">{comment.body}</p>
               <p className="mt-2 text-xs text-muted-foreground">
                 <span className="break-all">{comment.userId}</span>
                 {" · "}
-                <time dateTime={comment.createdAt}>
-                  {dateFormatter.format(new Date(comment.createdAt))}
+                <time dateTime={comment.createdAt.toISOString()}>
+                  {dateFormatter.format(comment.createdAt)}
                 </time>
               </p>
             </li>

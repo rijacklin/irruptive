@@ -46,8 +46,8 @@ export function CreateWorkOrderPage() {
         ...(normalizedCategory === "" ? {} : { category: normalizedCategory }),
       },
       {
-        onSuccess: ({ data }) => {
-          void navigate(`/work-orders/${data.id}`);
+        onSuccess: (workOrder) => {
+          void navigate(`/work-orders/${workOrder.id}`);
         },
       },
     );

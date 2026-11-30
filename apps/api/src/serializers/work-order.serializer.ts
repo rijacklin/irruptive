@@ -1,5 +1,4 @@
 import type { WorkOrder } from "@irruptive/database";
-import type { WorkOrderResponse } from "@irruptive/shared";
 
 /**
  * Serializes a stored work order record into its API response representation.
@@ -7,7 +6,7 @@ import type { WorkOrderResponse } from "@irruptive/shared";
  * @param workOrder - Database model to serialize.
  * @returns The API response DTO.
  */
-export function serializeWorkOrder(workOrder: WorkOrder): WorkOrderResponse {
+export function serializeWorkOrder(workOrder: WorkOrder) {
   return {
     id: workOrder.id,
     title: workOrder.title,
@@ -17,7 +16,7 @@ export function serializeWorkOrder(workOrder: WorkOrder): WorkOrderResponse {
     category: workOrder.category,
     createdBy: workOrder.createdBy,
     assignedTo: workOrder.assignedTo,
-    createdAt: workOrder.createdAt.toISOString(),
-    updatedAt: workOrder.updatedAt.toISOString(),
+    createdAt: workOrder.createdAt,
+    updatedAt: workOrder.updatedAt,
   };
 }

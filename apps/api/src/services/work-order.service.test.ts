@@ -53,7 +53,7 @@ describe("WorkOrderService", () => {
     vi.mocked(repository.findById).mockResolvedValue(null);
 
     await expect(service.getById(admin, workOrder.id)).rejects.toMatchObject({
-      code: "WORK_ORDER_NOT_FOUND",
+      appCode: "WORK_ORDER_NOT_FOUND",
     });
   });
 
@@ -106,7 +106,10 @@ describe("WorkOrderService", () => {
 
     await expect(
       service.update(requester, workOrder.id, { priority: "critical" }),
-    ).rejects.toMatchObject({ code: "AUTHORIZATION_DENIED", status: 403 });
+    ).rejects.toMatchObject({
+      appCode: "AUTHORIZATION_DENIED",
+      code: "FORBIDDEN",
+    });
     expect(repository.update).not.toHaveBeenCalled();
   });
 
@@ -115,7 +118,7 @@ describe("WorkOrderService", () => {
 
     await expect(
       service.update(admin, workOrder.id, { priority: "critical" }),
-    ).rejects.toMatchObject({ code: "WORK_ORDER_NOT_FOUND" });
+    ).rejects.toMatchObject({ appCode: "WORK_ORDER_NOT_FOUND" });
   });
 
   it("rejects an ineligible assignee before updating", async () => {
@@ -125,7 +128,10 @@ describe("WorkOrderService", () => {
 
     await expect(
       service.update(supervisor, workOrder.id, { assignedTo: assigneeId }),
-    ).rejects.toMatchObject({ code: "ASSIGNEE_NOT_ELIGIBLE", status: 422 });
+    ).rejects.toMatchObject({
+      appCode: "ASSIGNEE_NOT_ELIGIBLE",
+      code: "UNPROCESSABLE_CONTENT",
+    });
     expect(repository.update).not.toHaveBeenCalled();
   });
 
@@ -159,7 +165,7 @@ describe("WorkOrderService", () => {
 
     await expect(
       service.delete(supervisor, workOrder.id),
-    ).rejects.toMatchObject({ code: "AUTHORIZATION_DENIED" });
+    ).rejects.toMatchObject({ appCode: "AUTHORIZATION_DENIED" });
     await expect(service.delete(admin, workOrder.id)).resolves.toBeUndefined();
     expect(repository.delete).toHaveBeenCalledOnce();
   });

@@ -1,9 +1,9 @@
-import type {
-  WorkOrderActivityEventType,
-  WorkOrderActivityItemResponse,
-} from "@irruptive/shared";
+import type { WorkOrderActivityEventType } from "@irruptive/shared";
 import { Button } from "@/components/ui/button";
 import { useWorkOrderActivity } from "@/hooks/use-work-order-activity";
+import type { RouterOutputs } from "@/lib/trpc";
+
+type ActivityItem = RouterOutputs["workOrderActivity"]["list"][number];
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -26,9 +26,7 @@ function formatValue(value: unknown): string {
   return typeof value === "string" ? value.replaceAll("_", " ") : String(value);
 }
 
-function describeEvent(
-  item: Extract<WorkOrderActivityItemResponse, { kind: "event" }>,
-) {
+function describeEvent(item: Extract<ActivityItem, { kind: "event" }>) {
   const previous = item.eventData.previous;
   const current = item.eventData.current;
 
@@ -76,11 +74,11 @@ export function WorkOrderActivityTimeline({
             Try again
           </Button>
         </div>
-      ) : activityQuery.data.data.length === 0 ? (
+      ) : activityQuery.data.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">No activity yet.</p>
       ) : (
         <ol className="mt-5 border-l pl-5">
-          {activityQuery.data.data.map((item) => (
+          {activityQuery.data.map((item) => (
             <li
               key={`${item.kind}-${item.id}`}
               className="relative pb-5 last:pb-0"
@@ -104,9 +102,9 @@ export function WorkOrderActivityTimeline({
               ) : null}
               <time
                 className="mt-1 block text-xs text-muted-foreground"
-                dateTime={item.createdAt}
+                dateTime={item.createdAt.toISOString()}
               >
-                {dateFormatter.format(new Date(item.createdAt))}
+                {dateFormatter.format(item.createdAt)}
               </time>
             </li>
           ))}
