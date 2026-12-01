@@ -1,14 +1,12 @@
 import { testId } from "@/test/ids";
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RouterOutputs } from "@/lib/trpc";
-import { createTrpcTestProviders } from "@/test/trpc";
-import { CreateWorkOrderPage } from "./create-work-order-page";
+import { renderRoute } from "@/test/router";
 
 const createdBy = testId.user("234173b3-13a5-43c8-baf7-bf06640cf7fd");
 const createdWorkOrder: RouterOutputs["workOrder"]["create"] = {
@@ -32,28 +30,15 @@ afterEach(() => {
 });
 
 function renderCreatePage() {
-  const { Providers } = createTrpcTestProviders({
-    "workOrder.create": createWorkOrder,
+  return renderRoute("/work-orders/new", {
+    handlers: { "workOrder.create": createWorkOrder },
   });
-
-  render(
-    <Providers>
-      <MemoryRouter initialEntries={["/work-orders/new"]}>
-        <Routes>
-          <Route path="/work-orders/new" element={<CreateWorkOrderPage />} />
-          <Route
-            path="/work-orders/:id"
-            element={<h1>Created work order</h1>}
-          />
-        </Routes>
-      </MemoryRouter>
-    </Providers>,
-  );
 }
 
 async function completeRequiredFields() {
   const user = userEvent.setup();
 
+  await screen.findByRole("heading", { name: "Create work order" });
   await user.type(
     screen.getByRole("textbox", { name: "Title" }),
     createdWorkOrder.title,
@@ -68,7 +53,7 @@ async function completeRequiredFields() {
 describe("CreateWorkOrderPage", () => {
   it("creates a work order and navigates to its details", async () => {
     createWorkOrder.mockResolvedValue(createdWorkOrder);
-    renderCreatePage();
+    const { router } = renderCreatePage();
 
     const user = await completeRequiredFields();
     await user.click(screen.getByRole("combobox", { name: "Priority" }));
@@ -82,9 +67,11 @@ describe("CreateWorkOrderPage", () => {
     );
     await user.click(screen.getByRole("button", { name: "Create work order" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "Created work order" }),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        `/work-orders/${createdWorkOrder.id}`,
+      );
+    });
     expect(createWorkOrder).toHaveBeenCalledWith({
       title: createdWorkOrder.title,
       description: createdWorkOrder.description,

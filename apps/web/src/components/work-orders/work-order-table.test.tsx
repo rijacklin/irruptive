@@ -3,8 +3,8 @@ import "@testing-library/jest-dom/vitest";
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { MemoryRouter } from "react-router-dom";
 import type { RouterOutputs } from "@/lib/trpc";
+import { renderWithRouter } from "@/test/router";
 
 import { WorkOrderTable } from "./work-order-table";
 
@@ -26,11 +26,9 @@ afterEach(() => {
 });
 
 describe("WorkOrderTable", () => {
-  it("renders work-order data", () => {
-    render(
-      <MemoryRouter>
-        <WorkOrderTable workOrders={[workOrder]} isLoading={false} />
-      </MemoryRouter>,
+  it("renders work-order data", async () => {
+    await renderWithRouter(
+      <WorkOrderTable workOrders={[workOrder]} isLoading={false} />,
     );
 
     expect(

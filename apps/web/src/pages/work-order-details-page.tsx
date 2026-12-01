@@ -1,6 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
-import { workOrderIdSchema, type WorkOrderId } from "@irruptive/shared";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import {
+  Link,
+  getRouteApi,
+  useRouter,
+  type ErrorComponentProps,
+} from "@tanstack/react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -21,19 +25,64 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 
-export function WorkOrderDetailsPage() {
-  const parsedId = workOrderIdSchema.safeParse(useParams().id);
+const route = getRouteApi("/_authenticated/work-orders/$id");
 
-  if (!parsedId.success) {
-    return (
-      <WorkOrderUnavailable
-        title="Work order not found"
-        message="The link does not point to a valid work order."
-      />
-    );
+/** Shown when the URL's ID is not a valid work-order ID. */
+export function InvalidWorkOrderLink() {
+  return (
+    <WorkOrderUnavailable
+      title="Work order not found"
+      message="The link does not point to a valid work order."
+    />
+  );
+}
+
+export function WorkOrderDetailsPending() {
+  return (
+    <main
+      className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8"
+      aria-busy="true"
+      aria-label="Loading work order"
+    >
+      <Skeleton className="h-5 w-28" />
+      <Skeleton className="h-9 w-3/4" />
+      <Skeleton className="h-48 w-full" />
+    </main>
+  );
+}
+
+/** Shown when the route loader cannot load the work order. */
+export function WorkOrderDetailsError({ error }: ErrorComponentProps) {
+  const router = useRouter();
+
+  switch (getApiErrorCode(error)) {
+    case "WORK_ORDER_NOT_FOUND":
+      return (
+        <WorkOrderUnavailable
+          title="Work order not found"
+          message="It may have been deleted."
+        />
+      );
+    case "AUTHORIZATION_DENIED":
+      return (
+        <WorkOrderUnavailable
+          title="Work order unavailable"
+          message="You do not have access to this work order."
+        />
+      );
+    default:
+      return (
+        <WorkOrderUnavailable
+          title="Could not load work order"
+          message={
+            error instanceof Error
+              ? error.message
+              : "An unexpected error occurred."
+          }
+          onRetry={() => void router.invalidate()}
+        />
+      );
   }
-
-  return <WorkOrderDetails id={parsedId.data} />;
 }
 
 function WorkOrderUnavailable({
@@ -74,52 +123,14 @@ function WorkOrderUnavailable({
   );
 }
 
-function WorkOrderDetails({ id }: { id: WorkOrderId }) {
+export function WorkOrderDetailsPage() {
+  const { id } = route.useParams();
   const trpc = useTRPC();
-  const workOrderQuery = useQuery(trpc.workOrder.byId.queryOptions({ id }));
-
-  if (workOrderQuery.isPending) {
-    return (
-      <main
-        className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8"
-        aria-busy="true"
-        aria-label="Loading work order"
-      >
-        <Skeleton className="h-5 w-28" />
-        <Skeleton className="h-9 w-3/4" />
-        <Skeleton className="h-48 w-full" />
-      </main>
-    );
-  }
-
-  if (workOrderQuery.isError) {
-    const code = getApiErrorCode(workOrderQuery.error);
-
-    switch (code) {
-      case "WORK_ORDER_NOT_FOUND":
-        return (
-          <WorkOrderUnavailable
-            title="Work order not found"
-            message="It may have been deleted."
-          />
-        );
-      case "AUTHORIZATION_DENIED":
-        return (
-          <WorkOrderUnavailable
-            title="Work order unavailable"
-            message="You do not have access to this work order."
-          />
-        );
-      default:
-        return (
-          <WorkOrderUnavailable
-            title="Could not load work order"
-            message={workOrderQuery.error.message}
-            onRetry={() => void workOrderQuery.refetch()}
-          />
-        );
-    }
-  }
+  // The route loader has already loaded the work order; this subscribes to
+  // it so mutations' invalidations re-render the page.
+  const workOrderQuery = useSuspenseQuery(
+    trpc.workOrder.byId.queryOptions({ id }),
+  );
 
   const workOrder = workOrderQuery.data;
   const { permissions } = workOrder;

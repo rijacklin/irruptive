@@ -1,20 +1,24 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link } from "@tanstack/react-router";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { WorkOrderTable } from "@/components/work-orders/work-order-table";
 import { useTRPC } from "@/lib/trpc";
+import type { RouterContext } from "@/lib/router-context";
 
 const pageSize = 20;
 
+/** Shared by the page and its route loader so both use the same cache key. */
+export function workOrderListQueryOptions(trpc: RouterContext["trpc"]) {
+  return trpc.workOrder.list.infiniteQueryOptions(
+    { limit: pageSize },
+    { getNextPageParam: (lastPage) => lastPage.nextCursor },
+  );
+}
+
 export function WorkOrderListPage() {
   const trpc = useTRPC();
-  const workOrdersQuery = useInfiniteQuery(
-    trpc.workOrder.list.infiniteQueryOptions(
-      { limit: pageSize },
-      { getNextPageParam: (lastPage) => lastPage.nextCursor },
-    ),
-  );
+  const workOrdersQuery = useInfiniteQuery(workOrderListQueryOptions(trpc));
 
   const workOrders =
     workOrdersQuery.data?.pages.flatMap((page) => page.items) ?? [];

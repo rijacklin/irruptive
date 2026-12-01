@@ -100,5 +100,5 @@ export function createTrpcTestProviders(handlers: ProcedureHandlers) {
     );
   }
 
-  return { queryClient, Providers };
+  return { queryClient, trpcClient, Providers };
 }

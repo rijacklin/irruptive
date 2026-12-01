@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { workOrderPriorities, type WorkOrderPriority } from "@irruptive/shared";
 
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -47,7 +47,10 @@ export function CreateWorkOrderPage() {
       },
       {
         onSuccess: (workOrder) => {
-          void navigate(`/work-orders/${workOrder.id}`);
+          void navigate({
+            to: "/work-orders/$id",
+            params: { id: workOrder.id },
+          });
         },
       },
     );

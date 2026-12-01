@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "@tanstack/react-router";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import type { RouterOutputs } from "@/lib/trpc";
@@ -69,7 +69,8 @@ export function WorkOrderTable({ workOrders, isLoading }: WorkOrderTableProps) {
               <TableRow key={workOrder.id}>
                 <TableCell className="max-w-80">
                   <Link
-                    to={`/work-orders/${workOrder.id}`}
+                    to="/work-orders/$id"
+                    params={{ id: workOrder.id }}
                     className="block truncate font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {workOrder.title}

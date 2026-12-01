@@ -1,14 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RouterOutputs } from "@/lib/trpc";
 import { testId } from "@/test/ids";
-import { createTrpcTestProviders } from "@/test/trpc";
-import { WorkOrderListPage } from "./work-order-list-page";
+import { renderRoute } from "@/test/router";
 
 type WorkOrder = RouterOutputs["workOrder"]["list"]["items"][number];
 
@@ -44,17 +42,9 @@ describe("WorkOrderListPage", () => {
         ? { items: [second], nextCursor: null }
         : { items: [first], nextCursor: first.id },
     );
-    const { Providers } = createTrpcTestProviders({
-      "workOrder.list": listWorkOrders,
+    renderRoute("/work-orders", {
+      handlers: { "workOrder.list": listWorkOrders },
     });
-
-    render(
-      <Providers>
-        <MemoryRouter>
-          <WorkOrderListPage />
-        </MemoryRouter>
-      </Providers>,
-    );
 
     expect(await screen.findByText(first.title)).toBeInTheDocument();
 

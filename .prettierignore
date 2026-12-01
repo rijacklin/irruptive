@@ -4,3 +4,4 @@ node_modules
 package-lock.json
 AGENTS.md
 packages/database/src/generated
+apps/web/src/routeTree.gen.ts

@@ -1,11 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter } from "react-router-dom";
+import { RouterProvider } from "@tanstack/react-router";
+import { createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
+import type { AppRouter } from "@irruptive/api/trpc";
 import { ThemeProvider } from "@/components/theme-provider";
 import { createQueryClient } from "@/lib/query-client";
 import { TRPCProvider, createTrpcClient } from "@/lib/trpc";
-import { App } from "./App";
+import { createAppRouter } from "./router";
 import "./styles.css";
 
 const queryClient = createQueryClient({
@@ -16,6 +18,12 @@ const queryClient = createQueryClient({
   },
 });
 const trpcClient = createTrpcClient();
+const router = createAppRouter({
+  queryClient,
+  // Route loaders run outside React, so they use the same options proxy the
+  // `useTRPC()` hook provides to components.
+  trpc: createTRPCOptionsProxy<AppRouter>({ client: trpcClient, queryClient }),
+});
 
 const rootElement = document.getElementById("root");
 
@@ -28,9 +36,7 @@ createRoot(rootElement).render(
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
+          <RouterProvider router={router} />
         </TRPCProvider>
       </QueryClientProvider>
     </ThemeProvider>

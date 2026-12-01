@@ -10,6 +10,7 @@ export default tseslint.config(
       "**/coverage/**",
       "node_modules/**",
       "packages/database/src/generated/**",
+      "apps/web/src/routeTree.gen.ts",
     ],
   },
   eslint.configs.recommended,

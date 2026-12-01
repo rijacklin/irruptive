@@ -1,14 +1,13 @@
 import { testId } from "@/test/ids";
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RouterOutputs } from "@/lib/trpc";
-import { createTrpcTestProviders, trpcServerError } from "@/test/trpc";
-import { WorkOrderDetailsPage } from "./work-order-details-page";
+import { renderRoute } from "@/test/router";
+import { trpcServerError } from "@/test/trpc";
 
 type WorkOrder = RouterOutputs["workOrder"]["byId"];
 type Permissions = WorkOrder["permissions"];
@@ -113,26 +112,18 @@ afterEach(() => {
 });
 
 function renderDetailsPage(path = `/work-orders/${workOrder.id}`) {
-  const { Providers } = createTrpcTestProviders({
-    "workOrder.byId": procedures.getWorkOrder,
-    "workOrder.update": procedures.updateWorkOrder,
-    "comment.list": procedures.listComments,
-    "comment.create": procedures.createComment,
-    "user.list": procedures.listUsers,
-    "workOrderActivity.list": procedures.listActivity,
-    "aiAnalysis.latest": procedures.getAIAnalysis,
-    "aiAnalysis.generate": procedures.createAIAnalysis,
+  renderRoute(path, {
+    handlers: {
+      "workOrder.byId": procedures.getWorkOrder,
+      "workOrder.update": procedures.updateWorkOrder,
+      "comment.list": procedures.listComments,
+      "comment.create": procedures.createComment,
+      "user.list": procedures.listUsers,
+      "workOrderActivity.list": procedures.listActivity,
+      "aiAnalysis.latest": procedures.getAIAnalysis,
+      "aiAnalysis.generate": procedures.createAIAnalysis,
+    },
   });
-
-  render(
-    <Providers>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/work-orders/:id" element={<WorkOrderDetailsPage />} />
-        </Routes>
-      </MemoryRouter>
-    </Providers>,
-  );
 }
 
 describe("WorkOrderDetailsPage", () => {

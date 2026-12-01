@@ -1,25 +1,21 @@
 import { useState, type SubmitEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { safeRedirectPath, sessionQueryKey } from "@/lib/session";
 
-interface LoginLocationState {
-  from?: string;
-}
+const route = getRouteApi("/login");
 
 export function LoginPage() {
-  const session = authClient.useSession();
-  const location = useLocation();
+  const { redirect } = route.useSearch();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  if (session.data) {
-    return <Navigate to="/work-orders" replace />;
-  }
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,9 +31,10 @@ export function LoginPage() {
       return;
     }
 
-    const state = location.state as LoginLocationState | null;
-    await session.refetch();
-    void navigate(state?.from ?? "/work-orders", { replace: true });
+    // Drop the cached signed-out session so guards and the header see the
+    // new one.
+    await queryClient.resetQueries({ queryKey: sessionQueryKey });
+    await navigate({ href: safeRedirectPath(redirect), replace: true });
   }
 
   return (
