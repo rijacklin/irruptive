@@ -53,5 +53,5 @@ export const updateWorkOrderSchema = z
   .strict()
   // exactOptional rejects explicit undefined, so any extra key is a change.
   .refine((input) => Object.keys(input).some((key) => key !== "id"), {
-    message: "At least one field must be supplied.",
+    error: "At least one field must be supplied.",
   });
