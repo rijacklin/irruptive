@@ -3,11 +3,11 @@
 [![Node.js requirement][node-requirement]](https://nodejs.org/en/download)
 [![TypeScript][typescript]](https://www.typescriptlang.org/)
 
-| Package  | Irruptive                                                                                       |
-| -------- | ----------------------------------------------------------------------------------------------- |
-| Source   | https://github.com/rijacklin/irruptive                                                          |
-| Stack    | TypeScript, React, Vite, TanStack Query, tRPC, Express, PostgreSQL, Kysely, Better Auth, Vitest |
-| Keywords | work orders, AI, structured output, tRPC, API, authorization                                    |
+| Package  | Irruptive                                                                                                        |
+| -------- | ---------------------------------------------------------------------------------------------------------------- |
+| Source   | https://github.com/rijacklin/irruptive                                                                           |
+| Stack    | TypeScript, React, Vite, TanStack Router, TanStack Query, tRPC, Express, PostgreSQL, Kysely, Better Auth, Vitest |
+| Keywords | work orders, AI, structured output, tRPC, API, authorization                                                     |
 
 [node-requirement]: https://img.shields.io/badge/Node.js-22%2B-5FA04E
 [typescript]: https://img.shields.io/badge/TypeScript-5.9-3178C6
@@ -88,6 +88,23 @@ Expected failures carry a stable `appCode` (for example `WORK_ORDER_NOT_FOUND`
 or `AI_PROVIDER_TIMEOUT`) typed as a union on the client. Work-order responses
 include the caller's `permissions`, so the UI shows only the controls the server
 allows. Work-order lists use cursor pagination.
+
+### Web app
+
+The React app (`apps/web`) uses [TanStack Router](https://tanstack.com/router)
+with file-based routes in `apps/web/src/routes`. The router's Vite plugin
+regenerates `apps/web/src/routeTree.gen.ts` whenever `npm run dev:web` or
+`npm run build` runs; commit that file and never edit it by hand. Typechecking
+and tests read the committed copy.
+
+- Routes under `_authenticated` require a session. Signed-out users go to
+  `/login?redirect=…` and return to that page after signing in.
+- Route params and search params are validated with Zod, so the details page
+  receives a branded `WorkOrderId`.
+- Route loaders start tRPC queries before the page renders, and links preload a
+  route's data on hover or focus. TanStack Query still owns caching and
+  invalidation.
+- In development, the router devtools appear in the corner of the page.
 
 ### Database access
 
